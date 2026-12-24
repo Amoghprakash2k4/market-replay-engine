@@ -1,0 +1,37 @@
+# Market Replay & Backtesting Engine (lobsim)
+
+A C++20 engine that replays a full day of NASDAQ TotalView-ITCH 5.0 data,
+rebuilds the order book message by message, and backtests strategies with
+queue-position-aware fills and a latency model.
+
+**Status:** Milestone 0 (build setup and basic types). The parser, order book,
+backtester, Python layer and assistant are not built yet.
+
+## Quickstart
+
+Needs CMake 3.25+, Ninja, Git and a C++20 compiler. The first build downloads
+GoogleTest and Google Benchmark.
+
+| Command      | What it does                                                 |
+| ------------ | ------------------------------------------------------------ |
+| `make build` | Release build: `-O3 -march=native`, with debug symbols       |
+| `make test`  | Release build, then unit tests                               |
+| `make asan`  | Debug build, then unit tests under ASan + UBSan              |
+| `make bench` | Build and run the benchmarks                                 |
+| `make data`  | Download one trading day into `data/` (3.5 GB, 8 GB unpacked) |
+| `make format`| Format the C++ code (needs clang-format)                     |
+
+If `make asan` fails with `asan_init_is_running` on macOS, the compiler is older
+than the operating system supports. Update the Xcode Command Line Tools.
+
+## Layout
+
+| Folder       | Contents                                             |
+| ------------ | ---------------------------------------------------- |
+| `engine/`    | C++20 core: `common/`, `itch/`, `book/`, `backtest/` |
+| `tests/`     | GoogleTest unit and property tests                   |
+| `bench/`     | Google Benchmark microbenchmarks                     |
+| `python/`    | pybind11 module, strategies and research             |
+| `assistant/` | Spring Boot + Spring AI service                      |
+| `data/`      | ITCH sample files (git-ignored)                      |
+| `RESULTS.md` | Every measured number, with its commit hash          |

@@ -1,0 +1,21 @@
+# bugprone-easily-swappable-parameters is off because book functions naturally
+# take several integers; Price being its own type covers the worst mix-ups.
+# bugprone-random-generator-seed is off because tests need fixed seeds: a random
+# failure that can't be replayed can't be debugged.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-random-generator-seed,
+  clang-analyzer-*,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-pro-type-reinterpret-cast,
+  misc-const-correctness,
+  modernize-use-nodiscard,
+  modernize-use-nullptr,
+  modernize-use-override,
+  performance-*,
+  readability-braces-around-statements,
+  readability-implicit-bool-conversion
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(engine|tests|bench)/.*'

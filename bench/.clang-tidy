@@ -1,0 +1,3 @@
+# Google Benchmark's standard loop, `for (auto _ : state)`, trips both checks.
+InheritParentConfig: true
+Checks: "-misc-const-correctness,-clang-analyzer-deadcode.DeadStores"

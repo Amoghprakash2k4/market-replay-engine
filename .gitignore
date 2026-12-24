@@ -1,0 +1,11 @@
+build/
+.cache/
+.DS_Store
+.idea/
+compile_commands.json
+__pycache__/
+.venv/
+
+# Market data is several GB; only the README describing it is tracked.
+data/*
+!data/README.md
