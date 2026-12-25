@@ -30,6 +30,7 @@ target_compile_options(lobsim_warnings INTERFACE -Wall -Wextra -Wpedantic -Werro
 include(cmake/Dependencies.cmake)
 
 add_subdirectory(engine)
+add_subdirectory(tools)
 if(LOBSIM_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)

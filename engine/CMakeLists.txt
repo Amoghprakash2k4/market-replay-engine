@@ -1,5 +1,6 @@
 add_library(lobsim_engine STATIC
   common/price.cpp
-  common/timestamp.cpp)
+  common/timestamp.cpp
+  itch/mapped_file.cpp)
 target_include_directories(lobsim_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(lobsim_engine PRIVATE lobsim_warnings)

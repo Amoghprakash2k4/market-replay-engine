@@ -1,0 +1,2 @@
+add_executable(itch_stats itch_stats.cpp)
+target_link_libraries(itch_stats PRIVATE lobsim_engine lobsim_warnings)

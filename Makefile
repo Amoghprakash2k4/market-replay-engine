@@ -1,4 +1,4 @@
-.PHONY: build test bench asan data format
+.PHONY: build test bench asan data stats format
 
 build:
 	cmake --preset release
@@ -20,5 +20,8 @@ bench:
 data:
 	./scripts/download_data.sh
 
+stats: build
+	./build/release/tools/itch_stats data/12302019.NASDAQ_ITCH50
+
 format:
-	find engine tests bench \( -name '*.hpp' -o -name '*.cpp' \) -exec clang-format -i {} +
+	find engine tests bench tools \( -name '*.hpp' -o -name '*.cpp' \) -exec clang-format -i {} +
