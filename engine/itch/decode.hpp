@@ -53,6 +53,10 @@ template <std::size_t N>
             .round_lot_size = load_be32(m + 21)};
 }
 
+[[nodiscard]] constexpr TradingAction trading_action(const std::byte* m) noexcept {
+    return {.header = header(m), .symbol = text<8>(m + 11), .state = character(m + 19)};
+}
+
 [[nodiscard]] constexpr AddOrder add_order(const std::byte* m) noexcept {
     return {.header = header(m),
             .id = load_be<8>(m + 11),

@@ -4,9 +4,9 @@ A C++20 engine that replays a full day of NASDAQ TotalView-ITCH 5.0 data,
 rebuilds the order book message by message, and backtests strategies with
 queue-position-aware fills and a latency model.
 
-**Status:** Milestone 1 (ITCH parser). It reads a full day, 268.7 million messages,
-without errors; speeds are in `RESULTS.md`. The order book, backtester, Python layer
-and assistant are not built yet.
+**Status:** Milestone 2 (order book). It rebuilds every book over a full day of 268.7
+million messages, and all 5.8 million executions match an order in the book; details
+are in `RESULTS.md`. The backtester, Python layer and assistant are not built yet.
 
 ## Quickstart
 
@@ -21,6 +21,7 @@ GoogleTest and Google Benchmark.
 | `make bench` | Build and run the benchmarks                                 |
 | `make data`  | Download one trading day into `data/` (3.5 GB, 8 GB unpacked) |
 | `make stats` | Print message counts for the downloaded day                   |
+| `make replay`| Rebuild and check every order book for the downloaded day     |
 | `make format`| Format the C++ code (needs clang-format)                     |
 
 If `make asan` fails with `asan_init_is_running` on macOS, the compiler is older

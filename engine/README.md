@@ -10,7 +10,10 @@ here: `#include "common/price.hpp"`.
   - `decode.hpp`, `big_endian.hpp`: turn raw bytes into the structs in `messages.hpp`
   - `handler.hpp`: the callbacks a handler can define
   - `symbols.hpp`: stock locate to symbol map, and a one-symbol filter
-- `book/`: order book (Milestone 2)
+- `book/`: order book
+  - `order_book`: the full-depth book for one symbol
+  - `book_builder`: a parser handler that keeps one book per stock and checks the
+    exchange's messages against it
 - `backtest/`: simulator and fill models (Milestone 4)
 
 Prices are integers in units of 1/10000 dollar. Floating point is not used for

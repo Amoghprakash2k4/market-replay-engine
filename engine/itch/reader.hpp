@@ -75,6 +75,12 @@ private:
                 }
                 handler.on_stock_directory(decode::stock_directory(m));
                 break;
+            case 'H':
+                if (length != 25) {
+                    return false;
+                }
+                handler.on_trading_action(decode::trading_action(m));
+                break;
             case 'A':
                 if (length != 36 || !decode::is_side(m + 19)) {
                     return false;
@@ -124,7 +130,7 @@ private:
                 handler.on_trade(decode::non_cross_trade(m));
                 break;
             default:
-                break;  // Auctions, halts and so on: the length lets us skip them.
+                break;  // Auctions, market status and so on: the length lets us skip them.
         }
         handler.on_message(type, decode::header(m));
         return true;

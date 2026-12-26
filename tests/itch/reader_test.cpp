@@ -26,6 +26,7 @@ constexpr std::uint64_t kTime = 0x717273747576;
 struct Recorder : NullHandler {
     std::vector<SystemEvent> events;
     std::vector<StockDirectory> directory;
+    std::vector<TradingAction> statuses;
     std::vector<AddOrder> adds;
     std::vector<ExecuteOrder> executes;
     std::vector<ExecuteOrderWithPrice> priced_executes;
@@ -38,6 +39,7 @@ struct Recorder : NullHandler {
 
     void on_system_event(const SystemEvent& m) { events.push_back(m); }
     void on_stock_directory(const StockDirectory& m) { directory.push_back(m); }
+    void on_trading_action(const TradingAction& m) { statuses.push_back(m); }
     void on_add(const AddOrder& m) { adds.push_back(m); }
     void on_execute(const ExecuteOrder& m) { executes.push_back(m); }
     void on_execute_with_price(const ExecuteOrderWithPrice& m) { priced_executes.push_back(m); }
@@ -68,6 +70,9 @@ void encode_directory(Encoder& e, std::string_view symbol = "AAPL",
                       std::uint16_t locate = kLocate) {
     e.begin('R', locate, kTracking, kTime).text(symbol, 8).chr('Q').chr('N').u32(100).chr('N');
     e.chr('C').text("Z", 2).chr('P').chr('N').chr('N').chr('1').chr('N').u32(0).chr('N');
+}
+void encode_status(Encoder& e) {
+    begin(e, 'H').text("AAPL", 8).chr('P').chr(' ').text("LUDP", 4);
 }
 void encode_add(Encoder& e, std::uint16_t locate = kLocate, char side = 'S') {
     e.begin('A', locate, kTracking, kTime).u64(kId).chr(side).u32(kQty).text("MSFT", 8).u32(kPrice);
@@ -107,7 +112,8 @@ std::vector<std::byte> one_of_each() {
     encode_delete(e);
     encode_replace(e);
     encode_trade(e);
-    begin(e, 'H').text("AAPL", 8).chr('T').chr(' ').text("", 4);
+    encode_status(e);
+    begin(e, 'B').u64(kMatch);
     return e.take();
 }
 
@@ -138,6 +144,16 @@ TEST(ItchDecode, StockDirectory) {
     EXPECT_EQ(r.directory[0].symbol.view(), "AAPL");
     EXPECT_EQ(r.directory[0].market_category, 'Q');
     EXPECT_EQ(r.directory[0].round_lot_size, 100U);
+}
+
+TEST(ItchDecode, TradingAction) {
+    Encoder e;
+    encode_status(e);
+    const Recorder r = parse_all(e.take());
+    ASSERT_EQ(r.statuses.size(), 1U);
+    expect_header(r.statuses[0].header);
+    EXPECT_EQ(r.statuses[0].symbol.view(), "AAPL");
+    EXPECT_EQ(r.statuses[0].state, 'P');
 }
 
 TEST(ItchDecode, AddOrder) {
@@ -241,7 +257,7 @@ TEST(ItchDecode, NonCrossTrade) {
 
 TEST(ItchParser, VisitsMessagesInFileOrderAndSkipsUnmodelledTypes) {
     const Recorder r = parse_all(one_of_each());
-    EXPECT_EQ(r.types, "SRAFECXDUPH");
+    EXPECT_EQ(r.types, "SRAFECXDUPHB");
     expect_header(r.last_header);
 }
 
@@ -276,7 +292,7 @@ TEST(ItchParser, TruncationAtAnyByteIsReportedWithoutOverreading) {
 
 // A message whose own length is wrong for its type, inside a valid frame.
 TEST(ItchParser, WrongLengthForTypeIsMalformed) {
-    for (const char type : std::string{"SRAFECXDUP"}) {
+    for (const char type : std::string{"SRHAFECXDUP"}) {
         for (const std::size_t extra : {0U, 60U}) {  // Too short, then too long.
             Encoder e;
             encode_system(e);
@@ -367,11 +383,11 @@ TEST(SymbolFilter, PassesEveryMessageTypeForItsSymbol) {
     Recorder r;
     SymbolFilter filter{"AAPL", r};
     Parser{bytes}.run(filter);
-    EXPECT_EQ(r.types, "SRAFECXDUPH");
+    EXPECT_EQ(r.types, "SRAFECXDUPHB");
     EXPECT_EQ(r.adds.size(), 2U);
-    for (const std::size_t count :
-         {r.events.size(), r.directory.size(), r.executes.size(), r.priced_executes.size(),
-          r.cancels.size(), r.deletes.size(), r.replaces.size(), r.trades.size()}) {
+    for (const std::size_t count : {r.events.size(), r.directory.size(), r.executes.size(),
+                                    r.priced_executes.size(), r.cancels.size(), r.deletes.size(),
+                                    r.replaces.size(), r.trades.size(), r.statuses.size()}) {
         EXPECT_EQ(count, 1U);
     }
 }

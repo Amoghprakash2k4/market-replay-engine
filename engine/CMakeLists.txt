@@ -1,4 +1,6 @@
 add_library(lobsim_engine STATIC
+  book/book_builder.cpp
+  book/order_book.cpp
   common/price.cpp
   common/timestamp.cpp
   itch/mapped_file.cpp)

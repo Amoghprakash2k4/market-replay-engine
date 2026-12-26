@@ -1,6 +1,9 @@
 include(GoogleTest)
 
 add_executable(lobsim_tests
+  book/book_builder_test.cpp
+  book/order_book_property_test.cpp
+  book/order_book_test.cpp
   common/price_test.cpp
   common/timestamp_test.cpp
   common/types_test.cpp

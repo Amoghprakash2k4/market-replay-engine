@@ -59,6 +59,11 @@ public:
             handler_.on_stock_directory(m);
         }
     }
+    void on_trading_action(const TradingAction& m) {
+        if (wanted(m.header)) {
+            handler_.on_trading_action(m);
+        }
+    }
     void on_add(const AddOrder& m) {
         if (wanted(m.header)) {
             handler_.on_add(m);

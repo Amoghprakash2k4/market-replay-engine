@@ -1,2 +1,4 @@
-add_executable(itch_stats itch_stats.cpp)
-target_link_libraries(itch_stats PRIVATE lobsim_engine lobsim_warnings)
+foreach(tool itch_stats replay)
+  add_executable(${tool} ${tool}.cpp)
+  target_link_libraries(${tool} PRIVATE lobsim_engine lobsim_warnings)
+endforeach()

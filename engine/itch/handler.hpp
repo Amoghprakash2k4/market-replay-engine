@@ -12,6 +12,7 @@ namespace lobsim::itch {
 struct NullHandler {
     void on_system_event(const SystemEvent& /*message*/) {}
     void on_stock_directory(const StockDirectory& /*message*/) {}
+    void on_trading_action(const TradingAction& /*message*/) {}
     void on_add(const AddOrder& /*message*/) {}
     void on_execute(const ExecuteOrder& /*message*/) {}
     void on_execute_with_price(const ExecuteOrderWithPrice& /*message*/) {}

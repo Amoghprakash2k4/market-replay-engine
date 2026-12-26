@@ -49,6 +49,14 @@ struct StockDirectory {
     std::uint32_t round_lot_size = 0;
 };
 
+// H. States: T trading, H halted, P paused, Q quoting only (orders are accepted
+// but not matched, ahead of the auction that restarts trading).
+struct TradingAction {
+    MessageHeader header;
+    Symbol symbol;
+    char state = 0;
+};
+
 // A and F. F also names the market participant; it is blank for A.
 struct AddOrder {
     MessageHeader header;
