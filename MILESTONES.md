@@ -7,7 +7,7 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M0 | Repo and build setup | ✅ 2026-12-24 | `d1ac781` |
 | M1 | ITCH 5.0 parser | ✅ 2026-12-25 | `60b954d` |
 | M2 | Order book and validation | ✅ 2026-12-26 | `861cd35` |
-| M3 | Performance engineering | ✅ 2026-12-27 | not committed yet |
+| M3 | Performance engineering | ✅ 2026-12-27 | `07bf6a2` |
 | **M4** | **Backtester with queue-aware fills** | **next** | |
 | M5 | Python bindings and metrics | planned | |
 | M6 | Market maker: naive vs realistic fills | planned | |

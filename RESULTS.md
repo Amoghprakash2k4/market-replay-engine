@@ -10,9 +10,9 @@ on battery power. Data: `12302019.NASDAQ_ITCH50`, 268,744,780 messages, 8.25 GB.
 | 2026-12-25 | `60b954d` | Parse only, full day, median of 3          | 88.6 M messages/s (3.04 s)    |
 | 2026-12-25 | `60b954d` | Parse from disk, full day, median of 3     | 16.1 M messages/s (16.7 s)    |
 | 2026-12-26 | `861cd35` | Rebuild and check all books, full day, 1 run | 1.3 M messages/s (204 s)    |
-| 2026-12-27 | pending   | Simple book, no checks, full day, 1 run    | 1.54 M messages/s (174.6 s)   |
-| 2026-12-27 | pending   | **Fast book, no checks, full day, median of 3** | **9.8 M messages/s (27.4 s)** |
-| 2026-12-27 | pending   | Rebuild and check with the fast book, 1 run | 5.1 M messages/s (52.6 s)    |
+| 2026-12-27 | `07bf6a2` | Simple book, no checks, full day, 1 run    | 1.54 M messages/s (174.6 s)   |
+| 2026-12-27 | `07bf6a2` | **Fast book, no checks, full day, median of 3** | **9.8 M messages/s (27.4 s)** |
+| 2026-12-27 | `07bf6a2` | Rebuild and check with the fast book, 1 run | 5.1 M messages/s (52.6 s)    |
 
 "Parse only" copies the day into memory in 256 MB chunks and times just the parser,
 which decodes every message; the handler only sums the numeric fields. "From disk"
@@ -44,7 +44,7 @@ fits orders that Nasdaq displays a tick away from the price they accept.
 
 ## Order book performance (Milestone 3)
 
-"Pending" above means measured before the code was committed. All of this section is from 2026-12-27, on battery, with
+The M3 rows were measured just before the code was committed as `07bf6a2`. All of this section is from 2026-12-27, on battery, with
 `build/release/tools/book_bench`. It copies the file into memory with the clock stopped, so the disk isn't timed.
 Parsing is included in messages/s but not in the time per message.
 

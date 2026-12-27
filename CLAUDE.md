@@ -10,8 +10,8 @@ must be able to defend every line in an interview.
 
 ## Status (2026-12-27)
 - **M0 to M3 done.** 95 tests pass in release and under ASan + UBSan. Numbers are in [RESULTS.md](RESULTS.md).
-- M3 and the documents aren't committed until the owner asks. RESULTS.md says "pending" where a commit hash belongs.
-- **Next: M4, the backtester.** Not started.
+- M3 is commit `07bf6a2`. M1 to M3 are pushed.
+- **Now: M4, the backtester.** In progress.
 - M1 to M3 haven't been checked on Linux until they're pushed and CI passes.
 
 ## Before starting M4
