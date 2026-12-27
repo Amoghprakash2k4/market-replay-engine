@@ -10,6 +10,10 @@ permissions:
 jobs:
   build-and-test:
     runs-on: ubuntu-24.04
+    env:
+      # GCC 13 makes this one check about 1,000 times slower for any code that
+      # compares with <=>. `make asan` runs it on the Mac instead.
+      ASAN_OPTIONS: detect_stack_use_after_return=0
     strategy:
       fail-fast: false
       matrix:

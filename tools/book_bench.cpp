@@ -1,21 +1,19 @@
 // Times the order book alone: no validation, no disk, no parsing in the
 // per-message numbers. `replay` is the tool that proves the book is right.
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <exception>
-#include <new>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "book/books.hpp"
+#include "common/allocation_counter.hpp"
 #include "itch/mapped_file.hpp"
 #include "itch/reader.hpp"
 
@@ -23,27 +21,6 @@ namespace {
 
 using namespace lobsim;
 using Clock = std::chrono::steady_clock;
-
-std::atomic<std::uint64_t> allocations{0};
-
-}  // namespace
-
-// Count every heap allocation in the program, to show when the book makes none.
-void* operator new(std::size_t size) {
-    allocations.fetch_add(1, std::memory_order_relaxed);
-    if (void* const memory = std::malloc(size); memory != nullptr) {
-        return memory;
-    }
-    throw std::bad_alloc{};
-}
-void operator delete(void* memory) noexcept {
-    std::free(memory);
-}
-void operator delete(void* memory, std::size_t /*size*/) noexcept {
-    std::free(memory);
-}
-
-namespace {
 
 // How many messages took each number of nanoseconds. Allocated up front, so
 // recording a sample costs one increment.
@@ -146,13 +123,13 @@ int run(const std::string& path, std::size_t limit) {
         // Copy with the clock stopped, so the disk is never timed.
         const std::size_t size = std::min(kChunk, data.size() - offset);
         std::memcpy(buffer.data(), data.data() + offset, size);
-        const std::uint64_t allocations_before = allocations.load();
+        const std::uint64_t allocations_before = allocation_count();
         const auto start = Clock::now();
         const itch::ParseResult result =
             itch::Parser{std::span<const std::byte>{buffer}.first(size)}.run(*handler);
         elapsed += Clock::now() - start;
         if (offset > 0) {  // The first chunk, up to just after the open, is the warm-up.
-            late_allocations += allocations.load() - allocations_before;
+            late_allocations += allocation_count() - allocations_before;
         }
         messages += result.messages;
         if (result.status == itch::ParseStatus::Malformed || result.offset == 0) {

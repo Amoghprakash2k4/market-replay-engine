@@ -10,7 +10,7 @@ test: build
 asan:
 	cmake --preset debug
 	cmake --build --preset debug
-	ctest --preset debug
+	ASAN_OPTIONS=detect_stack_use_after_return=1 ctest --preset debug
 
 bench:
 	cmake --preset bench

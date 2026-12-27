@@ -1,32 +1,11 @@
 // A separate program, because it replaces operator new for everything in it.
+#include "common/allocation_counter.hpp"
+
 #include <gtest/gtest.h>
 
-#include <atomic>
-#include <cstddef>
-#include <cstdint>
-#include <cstdlib>
-#include <new>
 #include <random>
 
 #include "book/books.hpp"
-
-namespace {
-std::atomic<std::uint64_t> allocations{0};
-}  // namespace
-
-void* operator new(std::size_t size) {
-    allocations.fetch_add(1);
-    if (void* const memory = std::malloc(size); memory != nullptr) {
-        return memory;
-    }
-    throw std::bad_alloc{};
-}
-void operator delete(void* memory) noexcept {
-    std::free(memory);
-}
-void operator delete(void* memory, std::size_t /*size*/) noexcept {
-    std::free(memory);
-}
 
 namespace lobsim::book {
 namespace {
@@ -36,7 +15,7 @@ namespace {
 template <typename Book>
 std::uint64_t trade(Book& book, std::mt19937& rng, OrderId& next_id, int steps) {
     constexpr OrderId kLive = 500;
-    const std::uint64_t before = allocations.load();
+    const std::uint64_t before = allocation_count();
     for (int step = 0; step < steps; ++step) {
         const std::int64_t mid = 1'900'000 + 100 * (step / 50 % 2'000);
         const bool buy = rng() % 2 == 0;
@@ -56,7 +35,7 @@ std::uint64_t trade(Book& book, std::mt19937& rng, OrderId& next_id, int steps) 
             }
         }
     }
-    return allocations.load() - before;
+    return allocation_count() - before;
 }
 
 TEST(Allocations, FastBookMakesNoneAfterWarmUp) {
