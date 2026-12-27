@@ -1,5 +1,6 @@
 add_library(lobsim_engine STATIC
   book/book_builder.cpp
+  book/fast_order_book.cpp
   book/order_book.cpp
   common/price.cpp
   common/timestamp.cpp

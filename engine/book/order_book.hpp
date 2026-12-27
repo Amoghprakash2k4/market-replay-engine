@@ -39,7 +39,7 @@ enum class BookResult : std::uint8_t {
 };
 
 // Full-depth order book for one symbol. This is the simple version whose job is
-// to be right; Milestone 3 adds a fast one and checks it against this.
+// to be right: FastOrderBook is the one to use, and is checked against this.
 //
 // It records what the exchange reports and never matches orders itself, so it
 // doesn't stop a caller from adding a bid above the best ask.

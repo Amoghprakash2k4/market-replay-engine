@@ -1,0 +1,89 @@
+# CLAUDE.md: pick up where we left off
+
+Read this first in every new session. Then read [MILESTONES.md](MILESTONES.md) for the next checklist and
+[docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) for that milestone's exact tasks.
+
+## What this is
+lobsim: a C++20 engine that replays a day of NASDAQ ITCH 5.0, rebuilds every order book, and will backtest strategies
+with queue-aware fills and latency. A portfolio project for quant developer roles, and a **learning project**: the owner
+must be able to defend every line in an interview.
+
+## Status (2026-12-27)
+- **M0 to M3 done.** 95 tests pass in release and under ASan + UBSan. Numbers are in [RESULTS.md](RESULTS.md).
+- M3 and the documents aren't committed until the owner asks. RESULTS.md says "pending" where a commit hash belongs.
+- **Next: M4, the backtester.** Not started.
+- M1 to M3 haven't been checked on Linux until they're pushed and CI passes.
+
+## Before starting M4
+1. Have the owner read [docs/prerequisites/M4.pdf](docs/prerequisites/M4.pdf).
+2. Settle the "decide first" points in [MILESTONES.md](MILESTONES.md): exact queue position, out-of-turn executions, hidden trades, auctions.
+
+## How the owner wants to work
+- Backend engineer: strong in Java and Spring Boot, basic to intermediate C++, new to trading. Explain each C++ performance idea
+  and trading term the first time, in plain words, ideally with a Java comparison and a real example from the data.
+- One milestone at a time. Start the next only when the owner says so.
+- Never change a test or benchmark just to make it pass. Explain the failure from the data first.
+- Measure, don't guess. Every number needs a commit in RESULTS.md. Mark what wasn't measured.
+- **Commit or push only when asked.** The GitHub repo is public.
+- **Commits have one author, the owner's GitHub account** (set in this repo's git config). No co-author lines and no AI attribution.
+
+## At the end of each milestone
+1. Every "done when" check passes, in both builds. Plant a few bugs in a scratch copy and confirm the tests catch them.
+2. Update RESULTS.md, MILESTONES.md, DESIGN.md, DEVIATIONS.md, the README status, and the status above.
+3. Add a chapter to `docs/EXPLANATION.md`: words first, ideas with real examples and diagrams, the code, tests, results, what it doesn't
+   do, study questions with answers. Add questions to `docs/INTERVIEW_PREP.md`, claiming only what's built.
+4. Write the prerequisites for the **next** milestone only, using what was learned: source in `docs/sources/prerequisites/M<n>.md`, plus a
+   line in `scripts/make_pdfs.mjs`. Give the owner the PDF. The owner wants PDFs, and not files for later milestones in advance.
+   Each one is a **full lesson from zero** (what ITCH is, big-endian worked by hand), not a summary; follow M1's depth.
+5. Run `make docs` to rebuild the PDFs. Update the subtitles in `scripts/make_pdfs.mjs`.
+6. Tell the owner the files added, how they fit together, and 3 interview questions.
+
+## Documents
+| File | For |
+|---|---|
+| `README.md` | Visitors |
+| `MILESTONES.md` | Status and checklists |
+| `RESULTS.md` | Every measured number, with commit |
+| `docs/EXPLANATION.md` | The owner's learning notes, one chapter per milestone |
+| `docs/prerequisites/M0..M4.pdf` | What to learn before each milestone, PDFs only; sources in `docs/sources/prerequisites/` |
+| `docs/INTERVIEW_PREP.md` | Questions and answers |
+| `docs/DESIGN.md`, `docs/DEVIATIONS.md` | Decisions; departures from the plan and limits |
+| `docs/PROJECT_BRIEF.md` | The original plan |
+
+PDFs are generated from the Markdown. Edit the `.md`, never the PDF.
+
+## Code map
+```
+engine/common/   Price, Qty, OrderId, Side, Timestamp
+engine/itch/     MappedFile -> Parser (template) -> handler callbacks; decode.hpp, messages.hpp, symbols.hpp
+engine/book/     FastOrderBook = PriceLadder + Pool + OrderIndex, sharing BookStorage; OrderBook (simple referee);
+                 MapBooks / FastBooks (one book per stock); BookBuilder (all checks, BuildStats)
+tools/           itch_stats, replay, book_bench
+tests/           mirrors engine/; allocation_test.cpp is its own program (it replaces operator new); tests/book/reference_book.hpp is the slow referee
+bench/           price and full-day parse benchmarks
+```
+
+## Commands
+```
+make test      release build + tests
+make asan      debug build + tests under sanitizers (about 70 s)
+make bench     benchmarks (full-day parse needs the data file)
+make stats     message counts, about 16 s
+make replay    rebuild and check every book, about 1 minute; exits non-zero on any violation
+make docs      rebuild the PDFs (Node 22+, Chrome, internet)
+```
+
+## Gotchas
+- `data/12302019.NASDAQ_ITCH50` (8.25 GB) is git-ignored and slow to download again. Don't delete it.
+- Books of different stocks share one id lookup, so every order records its owner. Don't remove that check.
+- Don't use `alignas(32)` or more on anything in the far-level map: libc++'s pool then frees in linear time.
+- Never run two timings at once, and compare variants in the same session: runs differ by 10 to 20%.
+- `NullHandler` callbacks aren't virtual on purpose. Never call through `NullHandler&`.
+- `BookBuilder` fully checks a book after every change in debug and every 10,000th in release (`NDEBUG` decides).
+- Crossed books during a halt are normal, and `C` trades up to one tick past the displayed price are too. Evidence: EXPLANATION, M2 section 8.
+- From-disk speeds measure the SSD, since the file doesn't fit in free memory.
+- `steady_clock` on the owner's Mac has 42 ns steps and costs about 24 ns a read.
+- If `make asan` fails with `asan_init_is_running`, the Xcode Command Line Tools are older than macOS.
+- clang-format and clang-tidy aren't installed; use a Python venv in a temporary folder. clang-tidy needs
+  `-p build/release --extra-arg=-isysroot --extra-arg=$(xcrun --show-sdk-path)`.
+- The project path contains spaces and a curly apostrophe. Quote it.

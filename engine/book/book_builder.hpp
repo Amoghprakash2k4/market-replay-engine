@@ -1,11 +1,10 @@
 #pragma once
 
 #include <cstdint>
-#include <memory>
 #include <string>
 #include <vector>
 
-#include "book/order_book.hpp"
+#include "book/books.hpp"
 #include "common/timestamp.hpp"
 #include "itch/handler.hpp"
 
@@ -31,8 +30,9 @@ struct BuildStats {
 };
 
 // Parser handler that keeps one book per stock and checks the exchange's
-// messages against it.
-class BookBuilder : public itch::NullHandler {
+// messages against it. Books is FastBooks or MapBooks.
+template <typename Books>
+class BasicBookBuilder : public itch::NullHandler {
 public:
 #ifdef NDEBUG
     static constexpr std::uint64_t kDefaultCheckInterval = 10'000;
@@ -42,8 +42,11 @@ public:
 
     // Runs the O(orders) corruption check on a book after every
     // `check_interval`th change to it. The cheap checks run on every message.
-    explicit BookBuilder(std::uint64_t check_interval = kDefaultCheckInterval)
-        : check_interval_(check_interval) {}
+    explicit BasicBookBuilder(std::uint64_t check_interval = kDefaultCheckInterval,
+                              Capacity capacity = {})
+        : books_(capacity), check_interval_(check_interval) {}
+
+    void on_stock_directory(const itch::StockDirectory& m) { entry(m.header.locate); }
 
     void on_trading_action(const itch::TradingAction& m);
     void on_add(const itch::AddOrder& m);
@@ -57,15 +60,19 @@ public:
     void check_all();
 
     // Null if nothing has been heard about the stock.
-    [[nodiscard]] const OrderBook* book(itch::StockLocate locate) const;
+    [[nodiscard]] const typename Books::Book* book(itch::StockLocate locate) const {
+        return books_.find(locate);
+    }
     [[nodiscard]] std::uint64_t order_count() const;
     [[nodiscard]] const BuildStats& stats() const noexcept { return stats_; }
     // Descriptions of the first few problems.
     [[nodiscard]] const std::vector<std::string>& problems() const noexcept { return problems_; }
 
 private:
+    using Book = typename Books::Book;
+
     struct Entry {
-        OrderBook book;
+        Book* book = nullptr;  // Owned by books_. Null until the stock is first seen.
         std::uint64_t changes = 0;
         // Assume trading until told otherwise, which is the stricter choice.
         bool trading = true;
@@ -81,11 +88,13 @@ private:
     void full_check(const Entry& entry, const std::string& where);
     void note(const std::string& problem);
 
-    // Pointers, because a book can't be moved when the vector grows.
-    std::vector<std::unique_ptr<Entry>> entries_;
+    Books books_;
+    std::vector<Entry> entries_;
     std::uint64_t check_interval_;
     BuildStats stats_;
     std::vector<std::string> problems_;
 };
+
+using BookBuilder = BasicBookBuilder<FastBooks>;
 
 }  // namespace lobsim::book

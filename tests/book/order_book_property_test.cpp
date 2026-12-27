@@ -1,9 +1,10 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <random>
 
-#include "book/order_book.hpp"
+#include "book/books.hpp"
 #include "reference_book.hpp"
 
 namespace lobsim::book {
@@ -13,12 +14,14 @@ namespace {
 // cases: shared levels, emptied levels, exact fills, reused and unknown ids.
 class RandomOperations {
 public:
-    explicit RandomOperations(unsigned seed) : rng_(seed) {}
+    // Odd seeds use widely spread prices, even ones only six neighbouring prices.
+    explicit RandomOperations(unsigned seed) : rng_(seed), wide_(seed % 2 == 1) {}
 
-    void step(OrderBook& book, ReferenceBook& reference) {
+    template <typename Book>
+    void step(Book& book, ReferenceBook& reference) {
         const OrderId id = pick(1, 20);
         const Side side = pick(0, 1) == 0 ? Side::Buy : Side::Sell;
-        const Price price{100 + static_cast<std::int64_t>(pick(0, 5))};
+        const Price price{pick_price()};
         const Qty qty = pick(0, 10);
         switch (pick(0, 7)) {
             case 0:
@@ -49,10 +52,32 @@ private:
         return std::uniform_int_distribution<unsigned>{low, high}(rng_);
     }
 
+    // Aims at the places where the fast book treats prices differently: the tick
+    // change at $1, prices between ticks, and jumps past the edge of its window.
+    std::int64_t pick_price() {
+        if (!wide_) {
+            return 100 + pick(0, 5);
+        }
+        switch (pick(0, 5)) {
+            case 0:
+                return 9'997 + pick(0, 5);
+            case 1:
+                return 10'000 + 100 * std::int64_t{pick(0, 3)} + 50;
+            case 2:
+                return 1'000'000 * std::int64_t{pick(1, 3)};
+            case 3:
+                return 9'000 + pick(0, 1'000);
+            default:
+                return 10'000 + 100 * std::int64_t{pick(0, 1'200)};
+        }
+    }
+
     std::mt19937 rng_;
+    bool wide_;
 };
 
-void expect_same(const OrderBook& book, const ReferenceBook& reference) {
+template <typename Book>
+void expect_same(const Book& book, const ReferenceBook& reference) {
     constexpr std::size_t kAllLevels = 1'000;
     const auto bids = reference.depth(Side::Buy);
     const auto asks = reference.depth(Side::Sell);
@@ -62,8 +87,10 @@ void expect_same(const OrderBook& book, const ReferenceBook& reference) {
     ASSERT_EQ(book.best_ask(), asks.empty() ? std::nullopt : std::optional{asks[0].price});
     ASSERT_EQ(book.order_count(), reference.orders().size());
     for (const Order& expected : reference.orders()) {
-        const Order* const order = book.find(expected.id);
-        ASSERT_NE(order, nullptr);
+        const auto order = book.find(expected.id);
+        if (!order) {
+            FAIL() << "order " << expected.id << " is missing";
+        }
         ASSERT_EQ(order->side, expected.side);
         ASSERT_EQ(order->price, expected.price);
         ASSERT_EQ(order->qty, expected.qty);
@@ -83,20 +110,29 @@ constexpr int kStepsPerSequence = 40;
 
 class OrderBookProperty : public testing::TestWithParam<unsigned> {};
 
-TEST_P(OrderBookProperty, MatchesReferenceBookAfterEveryStep) {
+template <typename Books>
+void check_sequences(unsigned part) {
     for (unsigned i = 0; i < kSequencesPerPart; ++i) {
-        const unsigned seed = GetParam() * kSequencesPerPart + i;
-        OrderBook book;
+        const unsigned seed = part * kSequencesPerPart + i;
+        Books books;
+        auto& book = books.at(1);
         ReferenceBook reference;
         RandomOperations operations{seed};
         for (int step = 0; step < kStepsPerSequence; ++step) {
             operations.step(book, reference);
             expect_same(book, reference);
-            if (HasFatalFailure()) {
+            if (testing::Test::HasFatalFailure()) {
                 FAIL() << "seed " << seed << ", step " << step;
             }
         }
     }
+}
+
+TEST_P(OrderBookProperty, SimpleBookMatchesReferenceAfterEveryStep) {
+    check_sequences<MapBooks>(GetParam());
+}
+TEST_P(OrderBookProperty, FastBookMatchesReferenceAfterEveryStep) {
+    check_sequences<FastBooks>(GetParam());
 }
 
 INSTANTIATE_TEST_SUITE_P(Parts, OrderBookProperty, testing::Range(0U, kParts));

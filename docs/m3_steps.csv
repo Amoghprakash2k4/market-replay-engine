@@ -1,0 +1,8 @@
+step,million_messages_per_second,p50_ns,p99_ns,p999_ns
+M2 book,1.7,417,2625,5792
+Pooled nodes,2.7,209,2042,3958
+Queue links in orders,2.6,208,2208,3875
+Hash table,3.6,208,1750,3250
+Price ladder,5.3,125,1083,2500
+Flat id array,9.3,42,917,2125
+Far levels up front,9.0,42,1000,2209

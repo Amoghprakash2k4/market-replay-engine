@@ -2,14 +2,26 @@
 
 #include <gtest/gtest.h>
 
+#include "book/books.hpp"
+
 namespace lobsim::book {
 namespace {
 
 constexpr Price kBid{1'900'000};
 constexpr Price kAsk{1'900'100};
 
-TEST(OrderBook, EmptyBookHasNoPrices) {
-    const OrderBook book;
+// Every test runs on the simple book and on the fast one.
+template <typename Books>
+class OrderBookTest : public testing::Test {
+protected:
+    Books books;
+    typename Books::Book& book = books.at(1);
+};
+using AllBooks = testing::Types<MapBooks, FastBooks>;
+TYPED_TEST_SUITE(OrderBookTest, AllBooks);
+
+TYPED_TEST(OrderBookTest, EmptyBookHasNoPrices) {
+    const auto& book = this->book;
     EXPECT_EQ(book.best_bid(), std::nullopt);
     EXPECT_EQ(book.best_ask(), std::nullopt);
     EXPECT_EQ(book.spread(), std::nullopt);
@@ -18,8 +30,8 @@ TEST(OrderBook, EmptyBookHasNoPrices) {
     EXPECT_FALSE(book.is_crossed());
 }
 
-TEST(OrderBook, BestPricesAreHighestBidAndLowestAsk) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, BestPricesAreHighestBidAndLowestAsk) {
+    auto& book = this->book;
     book.add(1, Side::Buy, kBid - Price{100}, 10);
     book.add(2, Side::Buy, kBid, 10);
     book.add(3, Side::Sell, kAsk + Price{100}, 10);
@@ -30,8 +42,8 @@ TEST(OrderBook, BestPricesAreHighestBidAndLowestAsk) {
     EXPECT_EQ(book.twice_mid(), Price{3'800'100});
 }
 
-TEST(OrderBook, DepthIsBestFirstAndLimited) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, DepthIsBestFirstAndLimited) {
+    auto& book = this->book;
     book.add(1, Side::Buy, Price{100}, 10);
     book.add(2, Side::Buy, Price{300}, 20);
     book.add(3, Side::Buy, Price{200}, 30);
@@ -42,8 +54,8 @@ TEST(OrderBook, DepthIsBestFirstAndLimited) {
     EXPECT_EQ(book.qty_at(Side::Sell, Price{300}), 0U);
 }
 
-TEST(OrderBook, SharesAheadCountsOnlyEarlierOrdersAtTheSamePrice) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, SharesAheadCountsOnlyEarlierOrdersAtTheSamePrice) {
+    auto& book = this->book;
     book.add(1, Side::Buy, kBid, 100);
     book.add(2, Side::Buy, kBid, 200);
     book.add(3, Side::Buy, kBid - Price{100}, 999);
@@ -54,8 +66,8 @@ TEST(OrderBook, SharesAheadCountsOnlyEarlierOrdersAtTheSamePrice) {
     EXPECT_EQ(book.shares_ahead(99), std::nullopt);
 }
 
-TEST(OrderBook, ExecuteAndPartialCancelKeepQueuePosition) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, ExecuteAndPartialCancelKeepQueuePosition) {
+    auto& book = this->book;
     book.add(1, Side::Buy, kBid, 100);
     book.add(2, Side::Buy, kBid, 200);
     EXPECT_EQ(book.execute(1, 40), BookResult::Ok);
@@ -64,24 +76,27 @@ TEST(OrderBook, ExecuteAndPartialCancelKeepQueuePosition) {
     EXPECT_EQ(book.shares_ahead(1), 0U);
     EXPECT_EQ(book.shares_ahead(2), 50U);
     EXPECT_EQ(book.execute(1, 50), BookResult::Ok);  // Fully filled, so it leaves.
-    EXPECT_EQ(book.find(1), nullptr);
+    EXPECT_FALSE(book.find(1));
     EXPECT_EQ(book.shares_ahead(2), 0U);
 }
 
-TEST(OrderBook, ReplaceAtTheSamePriceGoesToTheBack) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, ReplaceAtTheSamePriceGoesToTheBack) {
+    auto& book = this->book;
     book.add(1, Side::Sell, kAsk, 100);
     book.add(2, Side::Sell, kAsk, 200);
     EXPECT_EQ(book.replace(1, 3, kAsk, 100), BookResult::Ok);
-    EXPECT_EQ(book.find(1), nullptr);
+    EXPECT_FALSE(book.find(1));
     EXPECT_EQ(book.shares_ahead(2), 0U);
     EXPECT_EQ(book.shares_ahead(3), 200U);
-    ASSERT_NE(book.find(3), nullptr);
-    EXPECT_EQ(book.find(3)->side, Side::Sell);  // ITCH doesn't repeat the side.
+    const auto moved = book.find(3);
+    if (!moved) {
+        FAIL() << "the new order is missing";
+    }
+    EXPECT_EQ(moved->side, Side::Sell);  // ITCH doesn't repeat the side.
 }
 
-TEST(OrderBook, NextToTradeIsTheFrontOfTheBestLevel) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, NextToTradeIsTheFrontOfTheBestLevel) {
+    auto& book = this->book;
     book.add(1, Side::Sell, kAsk + Price{100}, 10);
     book.add(2, Side::Sell, kAsk, 10);
     book.add(3, Side::Sell, kAsk, 10);
@@ -91,16 +106,16 @@ TEST(OrderBook, NextToTradeIsTheFrontOfTheBestLevel) {
     EXPECT_FALSE(book.is_next_to_trade(99));  // Doesn't exist.
 }
 
-TEST(OrderBook, RemovingTheLastOrderRemovesTheLevel) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, RemovingTheLastOrderRemovesTheLevel) {
+    auto& book = this->book;
     book.add(1, Side::Buy, kBid, 100);
     EXPECT_EQ(book.remove(1), BookResult::Ok);
     EXPECT_EQ(book.best_bid(), std::nullopt);
     EXPECT_EQ(book.order_count(), 0U);
 }
 
-TEST(OrderBook, RefusedOperationsChangeNothing) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, RefusedOperationsChangeNothing) {
+    auto& book = this->book;
     book.add(1, Side::Buy, kBid, 100);
     book.add(2, Side::Buy, kBid, 50);
     EXPECT_EQ(book.add(1, Side::Sell, kAsk, 5), BookResult::DuplicateOrder);
@@ -118,8 +133,8 @@ TEST(OrderBook, RefusedOperationsChangeNothing) {
     EXPECT_EQ(book.find_corruption(), "");
 }
 
-TEST(OrderBook, LockedAndCrossedBooksAreBothReported) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, LockedAndCrossedBooksAreBothReported) {
+    auto& book = this->book;
     book.add(1, Side::Buy, kBid, 100);
     book.add(2, Side::Sell, kAsk, 100);
     EXPECT_FALSE(book.is_crossed());
@@ -130,11 +145,25 @@ TEST(OrderBook, LockedAndCrossedBooksAreBothReported) {
     EXPECT_TRUE(book.is_crossed());
 }
 
-TEST(OrderBook, LevelTotalsDoNotOverflow32Bits) {
-    OrderBook book;
+TYPED_TEST(OrderBookTest, LevelTotalsDoNotOverflow32Bits) {
+    auto& book = this->book;
     book.add(1, Side::Buy, kBid, 4'000'000'000);
     book.add(2, Side::Buy, kBid, 4'000'000'000);
     EXPECT_EQ(book.qty_at(Side::Buy, kBid), 8'000'000'000U);
+}
+
+// The fast books share one lookup, so each must refuse the others' orders.
+TYPED_TEST(OrderBookTest, OrdersOfAnotherStockAreUnknown) {
+    auto& book = this->book;
+    auto& other = this->books.at(2);
+    book.add(1, Side::Buy, kBid, 100);
+    EXPECT_EQ(other.execute(1, 10), BookResult::UnknownOrder);
+    EXPECT_EQ(other.cancel(1, 10), BookResult::UnknownOrder);
+    EXPECT_EQ(other.remove(1), BookResult::UnknownOrder);
+    EXPECT_EQ(other.replace(1, 2, kBid, 10), BookResult::UnknownOrder);
+    EXPECT_FALSE(other.find(1));
+    EXPECT_FALSE(other.is_next_to_trade(1));
+    EXPECT_EQ(book.qty_at(Side::Buy, kBid), 100U);
 }
 
 }  // namespace

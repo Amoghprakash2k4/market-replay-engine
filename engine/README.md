@@ -11,7 +11,10 @@ here: `#include "common/price.hpp"`.
   - `handler.hpp`: the callbacks a handler can define
   - `symbols.hpp`: stock locate to symbol map, and a one-symbol filter
 - `book/`: order book
-  - `order_book`: the full-depth book for one symbol
+  - `fast_order_book`: the book to use, for one symbol, with no allocation per message. Built from
+    `price_ladder` (levels), `order_pool` (orders) and `order_index` (id to order)
+  - `order_book`: the simple version that the fast one is tested against
+  - `books`: one book per stock, fast or simple
   - `book_builder`: a parser handler that keeps one book per stock and checks the
     exchange's messages against it
 - `backtest/`: simulator and fill models (Milestone 4)

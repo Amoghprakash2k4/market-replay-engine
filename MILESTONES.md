@@ -1,0 +1,95 @@
+# Milestones
+
+What each milestone had to prove, what happened, and what's next. Every number is in [RESULTS.md](RESULTS.md) with its commit.
+
+| | Milestone | Status | Commit |
+|---|---|---|---|
+| M0 | Repo and build setup | ✅ 2026-12-24 | `d1ac781` |
+| M1 | ITCH 5.0 parser | ✅ 2026-12-25 | `60b954d` |
+| M2 | Order book and validation | ✅ 2026-12-26 | `861cd35` |
+| M3 | Performance engineering | ✅ 2026-12-27 | not committed yet |
+| **M4** | **Backtester with queue-aware fills** | **next** | |
+| M5 | Python bindings and metrics | planned | |
+| M6 | Market maker: naive vs realistic fills | planned | |
+| M7 | ML signal from order book features | planned | |
+| M8 | Spring AI research assistant | planned | |
+| M9 | README, reproducibility, interview prep | planned | |
+
+The rule: a milestone starts only when every "done when" check of the previous one passes. The full tasks for each are in
+[PROJECT_BRIEF](docs/PROJECT_BRIEF.md).
+
+---
+
+## M0: Repo and build setup ✅
+
+**Done when:** `make test` passes, CI is green, the sample file is downloaded.
+
+**Result:** 14 tests pass optimised and under ASan + UBSan. CI green on Ubuntu. Data file 8,251,407,909 bytes.
+
+## M1: ITCH parser ✅
+
+**Done when:** the full file gives sensible counts, tests pass under ASan, the parse rate is recorded.
+
+**Result:** 268,744,780 messages, complete to the last byte, none out of time order, 8,906 symbols. 39 tests.
+88.6 M messages/s parsing only; 16.1 M/s from disk.
+
+**Planted bugs:** 4 of 4 caught (two over-reads by ASan; a wrong field offset; buy and sell swapped).
+
+## M2: Order book and validation ✅
+
+**Done when:** a full-day replay has 0 invariant violations and 0 failed execution checks, and 100,000 random sequences pass.
+
+**Result:** 5,822,741 executions, 0 failed. 0 refused updates, 0 books crossed in trading, 0 corrupt in 32,297 full checks,
+0 orders left. 100,000 sequences of 40 steps match the reference book. 70 tests. 1.3 M messages/s.
+
+**Planted bugs:** 6 of 6 caught.
+
+**Checks changed after the first run:** the first replay reported 95,739 bad prices and 8,649 crossed books. Both came from wrong
+assumptions in the checks, shown from the data before anything was changed. Story: [EXPLANATION, M2 section 8](docs/EXPLANATION.md).
+
+**Still open:** 10,565 executions (0.18%) hit an order that wasn't first in its queue. Cause unknown.
+**Not yet verified:** M1 and M2 on Linux.
+
+---
+
+## M3: Performance engineering ✅
+
+**Done when:** the full-day replay is several times faster than M2, the property test passes on the fast book, nothing is allocated
+after warm-up, and RESULTS.md has a row for every change.
+
+**Result:** 9.8 M messages/s against 1.54 M, both without checks: about 6 times faster. p99 834 ns against 2,416. 0 allocations over the
+full day after warm-up, against 315 million. With all checks on: 52.6 s against 209 s, with identical output. 95 tests.
+
+**Helped most:** a flat array for order ids. **Surprised most:** storing ids in order in a hash table, which gave a p99.9 of 47 µs.
+**Didn't help:** moving the queue links into the orders, two struct layouts, two hash variants.
+
+**Planted bugs:** 7 tried. 5 caught at once. One showed a missing test (orders of another stock), now added. One couldn't change
+anything, which exposed a needless condition; it was removed and a sharper bug planted in its place, which was caught.
+
+**Not done:** cache-miss and branch counts, which need Linux. No branch tuning, for lack of evidence.
+
+## M4: Backtester with queue-aware fills
+
+**Done when:** all scenario tests pass, and one trivial strategy gives clearly different fill rates under NAIVE and QUEUE_AWARE,
+with the reason visible in the fill logs.
+
+**Decide first**
+- ITCH names every order, so orders ahead of us are known exactly: those present when we joined. The plan's cancel assumptions
+  (all ahead / proportional / none) are only needed for feeds without order ids. Proposal: add an exact mode and
+  measure how far each assumption is from it.
+- How to treat the 0.18% of executions out of turn, hidden trades (`P`) and auctions.
+
+## M5: Python bindings and metrics
+**Done when:** `pip install -e .` works, a 20-line Python strategy runs on a full symbol-day, and the report shows P&L, inventory and mark-outs.
+
+## M6: Market maker, naive vs realistic
+**Done when:** `FINDINGS.md` states the P&L gap with numbers, a clear explanation and charts. No tuning to look profitable.
+
+## M7: ML signal
+**Done when:** out-of-sample results for 3 models, P&L with and without the signal, and an explanation of what leakage would look like.
+
+## M8: Spring AI assistant
+**Done when:** "why did the market maker lose money at 200 µs?" returns an answer citing real runs, and the 20-question evaluation is recorded.
+
+## M9: Polish
+**Done when:** a recruiter gets the point in 60 seconds, and one script reproduces every number.

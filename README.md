@@ -4,9 +4,63 @@ A C++20 engine that replays a full day of NASDAQ TotalView-ITCH 5.0 data,
 rebuilds the order book message by message, and backtests strategies with
 queue-position-aware fills and a latency model.
 
-**Status:** Milestone 2 (order book). It rebuilds every book over a full day of 268.7
-million messages, and all 5.8 million executions match an order in the book; details
-are in `RESULTS.md`. The backtester, Python layer and assistant are not built yet.
+**The question behind it:** most backtests assume an order fills as soon as the price touches it. In a real market it waits
+behind everyone who got there first. Rebuilding the exact book makes it possible to know who was ahead, and to measure how much the
+simple assumption overstates profit.
+
+**Status:** Milestones 0 to 3 of 9 are done: the parser, the order book, and making it fast. The backtester, Python layer, ML signal and assistant
+aren't built yet. See [MILESTONES.md](MILESTONES.md).
+
+## Results so far
+
+One full trading day, 30 December 2019, on an Apple M3 Pro. Method and commits: [RESULTS.md](RESULTS.md).
+
+| | |
+| --- | --- |
+| Messages replayed | 268,744,780, across 8,906 stocks |
+| Exchange executions that didn't match the rebuilt books | **0 of 5,822,741** |
+| Random sequences matching a slow reference book after every step | 100,000 |
+| Parsing alone | 88.6 M messages/s |
+| Rebuilding every book | **9.8 M messages/s**, about 6 times the first version |
+| Slowest 1% of messages take longer than | 834 ns, down from 2,416 ns |
+| Heap allocations after warm-up | 0, down from 315 million |
+
+Every change that led there, including those that didn't help, is in [RESULTS.md](RESULTS.md).
+
+AAPL's book at 12:00, as rebuilt by `make replay`:
+
+```
+orders   shares        bid | ask          shares orders
+     2      200   290.4500 | 290.4900        100      1
+     1      100   290.4400 | 290.5000        700      3
+     2      200   290.4300 | 290.5100        110      2
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+    F[("ITCH file<br/>8.25 GB")] --> P["Parser<br/>memory-mapped,<br/>no copying"]
+    P --> B["BookBuilder<br/>one book per stock,<br/>checks every message"]
+    B --> O["FastOrderBook<br/>array of price levels,<br/>FIFO queues, no allocation"]
+    O -.-> T["Backtester<br/>(Milestone 4)"]
+    T -.-> Y["Python, ML, assistant<br/>(Milestones 5 to 8)"]
+```
+
+## Documents
+
+| Document | Read it for |
+| --- | --- |
+| [EXPLANATION.pdf](EXPLANATION.pdf) ([source](docs/EXPLANATION.md)) | How everything works, from scratch, with real examples |
+| [Prerequisites](docs/prerequisites) | A short PDF to read before each milestone, added as the project reaches it |
+| [DESIGN.md](docs/DESIGN.md) | Why it's built this way, and what was rejected |
+| [DEVIATIONS.md](docs/DEVIATIONS.md) | Known limits and departures from the plan |
+| [MILESTONES.md](MILESTONES.md) | What each stage had to prove, and what's next |
+| [INTERVIEW_PREP.pdf](INTERVIEW_PREP.pdf) ([source](docs/INTERVIEW_PREP.md)) | Questions and answers about the project |
+
+To read the code, start with [`reader.hpp`](engine/itch/reader.hpp), then [`order_book.hpp`](engine/book/order_book.hpp), its fast version
+[`fast_order_book.cpp`](engine/book/fast_order_book.cpp) with [`price_ladder.hpp`](engine/book/price_ladder.hpp), and
+[`book_builder.cpp`](engine/book/book_builder.cpp).
 
 ## Quickstart
 
@@ -22,6 +76,7 @@ GoogleTest and Google Benchmark.
 | `make data`  | Download one trading day into `data/` (3.5 GB, 8 GB unpacked) |
 | `make stats` | Print message counts for the downloaded day                   |
 | `make replay`| Rebuild and check every order book for the downloaded day     |
+| `make docs`  | Rebuild the PDFs (needs Node 22+, Chrome and internet)       |
 | `make format`| Format the C++ code (needs clang-format)                     |
 
 If `make asan` fails with `asan_init_is_running` on macOS, the compiler is older
@@ -38,4 +93,5 @@ than the operating system supports. Update the Xcode Command Line Tools.
 | `python/`    | pybind11 module, strategies and research             |
 | `assistant/` | Spring Boot + Spring AI service                      |
 | `data/`      | ITCH sample files (git-ignored)                      |
+| `docs/`      | Learning notes, design, prerequisites, interview prep |
 | `RESULTS.md` | Every measured number, with its commit hash          |

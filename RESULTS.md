@@ -10,6 +10,9 @@ on battery power. Data: `12302019.NASDAQ_ITCH50`, 268,744,780 messages, 8.25 GB.
 | 2026-12-25 | `60b954d` | Parse only, full day, median of 3          | 88.6 M messages/s (3.04 s)    |
 | 2026-12-25 | `60b954d` | Parse from disk, full day, median of 3     | 16.1 M messages/s (16.7 s)    |
 | 2026-12-26 | `861cd35` | Rebuild and check all books, full day, 1 run | 1.3 M messages/s (204 s)    |
+| 2026-12-27 | pending   | Simple book, no checks, full day, 1 run    | 1.54 M messages/s (174.6 s)   |
+| 2026-12-27 | pending   | **Fast book, no checks, full day, median of 3** | **9.8 M messages/s (27.4 s)** |
+| 2026-12-27 | pending   | Rebuild and check with the fast book, 1 run | 5.1 M messages/s (52.6 s)    |
 
 "Parse only" copies the day into memory in 256 MB chunks and times just the parser,
 which decodes every message; the handler only sums the numeric fields. "From disk"
@@ -38,3 +41,66 @@ Two things to know when reading these:
 "Bad price" means more than one tick worse than displayed. One tick is allowed because
 95,739 of the 99,917 `C` messages trade within a cent past the displayed price, which
 fits orders that Nasdaq displays a tick away from the price they accept.
+
+## Order book performance (Milestone 3)
+
+"Pending" above means measured before the code was committed. All of this section is from 2026-12-27, on battery, with
+`build/release/tools/book_bench`. It copies the file into memory with the clock stopped, so the disk isn't timed.
+Parsing is included in messages/s but not in the time per message.
+
+### Before and after, full day
+
+| | Simple book (M2) | Fast book (M3) | |
+| --- | --- | --- | --- |
+| Messages/s | 1.54 M | 9.8 M (runs: 9.5, 9.8, 10.9) | about 6x |
+| Mean per message | 631 ns | 103 ns | |
+| p50 | 500 ns | 42 ns, one clock step | |
+| p99 | 2,416 ns | 834 ns | 2.9x |
+| p99.9 | 4,041 ns | 2,291 ns | 1.8x |
+| Heap allocations after warm-up | 315,147,829 | **0** | |
+| Replay with every check on | 209 s | 52.6 s | 4.0x |
+
+Both books printed the same output for the full day, apart from the replay time: same counts, same AAPL snapshots.
+An earlier session with near-identical code gave 8.2 to 8.8 M messages/s, so expect about 10% between sessions.
+
+### One change at a time
+
+First 1.5 GB of the day (51.7 M messages, past the open). Median of 3 throughput runs (2 for the baseline), then one latency run.
+
+![p99 after each change](docs/images/p99_by_change.png)
+
+| Change | M msgs/s | p50 | p99 | p99.9 | Kept | Why it did or didn't help |
+| --- | --- | --- | --- | --- | --- | --- |
+| M2 book, no checks | 1.7 | 417 | 2,625 | 5,792 | | Profile: about a quarter of the time in `malloc` and `free` |
+| Container nodes from a memory pool | 2.7 | 209 | 2,042 | 3,958 | yes | No general allocator per message: 56.5 M allocations became 28 |
+| Queue links inside the orders, one shared id table | 2.6 | 208 | 2,208 | 3,875 | yes | **No gain.** Kept only because the later changes refer to orders by slot number |
+| Id lookup: open-addressing hash table, ids scattered | 3.6 | 208 | 1,750 | 3,250 | replaced later | One array instead of a node per entry |
+| ... ids stored in order | 2.3 | 84 | 4,791 | 47,375 | no | Long runs of taken places that searches must walk |
+| ... scattered in groups of 8 | 3.5 | 167 | 1,750 | 2,833 | no | Meant to keep neighbours together; the groups clustered |
+| ... scattered in groups of 32 | 2.2 | 250 | 2,292 | 4,167 | no | The same, worse |
+| Price levels in an array of 512 ticks | 5.3 | 125 | 1,083 | 2,500 | yes | Arithmetic instead of a tree search. The biggest cut in p99 |
+| ... 128 ticks | 4.7 | 166 | 1,459 | 2,583 | no | More levels fall back to the map |
+| ... 2,048 ticks | 5.4 | 166 | 1,125 | 4,458 | no | No reliable gain, four times the memory |
+| Id lookup: one array place per id | 9.3 | 42 | 917 | 2,125 | yes | No hashing or searching, and orders added together sit together. **Biggest gain; costs 1.2 GB** |
+| Levels padded to 32 bytes | 10.3 | 42 | 875 | 1,958 | no | Within noise: 11.1 for the unpadded version in the same session |
+| Orders of 40 bytes instead of 32 | 8.9 | 42 | 917 | 2,084 | no | Within noise: runs of 8.8 to 11.1 |
+| Memory for far price levels set aside up front | 9.0 | 42 | 1,000 | 2,209 | yes | Not for speed: it removed the last 3 allocations |
+| Branch tuning | | | | | not tried | This Mac can't show mispredicted branches, so there was no evidence to act on |
+
+### Single operations, everything in cache
+
+Google Benchmark, median of 5: `make bench`.
+
+| | Simple book | Fast book |
+| --- | --- | --- |
+| Add an order, then delete it | 51.7 ns | 12.0 ns |
+| Execute part of an order | 4.8 ns | 4.4 ns |
+| Add and delete the only order at the best price, then read the best | 70.4 ns | 17.3 ns |
+
+### Reading these numbers
+
+- `steady_clock` here moves in steps of about 42 ns and costs about 24 ns to read. A p50 of 42 ns means "one step or less". p99 is
+  reliable to about one step.
+- There are no cache-miss or branch counts: `perf` needs Linux. Explanations that mention the cache are inferred from timings.
+- Runs differ by 10 to 20%, so smaller differences are called noise.
+- The first 256 MB, up to just after the open, counts as warm-up for the allocation figure.
