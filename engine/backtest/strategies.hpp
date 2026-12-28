@@ -6,7 +6,7 @@
 
 namespace lobsim::backtest {
 
-// Two strategies for testing the simulator. Neither is meant to make money.
+// Three strategies for testing the simulator. None is meant to make money.
 
 struct Schedule {
     Timestamp start;
@@ -51,6 +51,31 @@ private:
     Schedule schedule_;
     Qty qty_;
     Qty held_ = 0;
+};
+
+// Keeps one bid at the best bid: when the best price moves, it cancels and bids
+// again. Sells whatever it buys at once with a market order. Unlike the others it
+// reacts to the book, so it is sensitive to latency.
+class FollowBid : public Strategy {
+public:
+    FollowBid(Timestamp start, Timestamp end, Qty qty) : start_(start), end_(end), qty_(qty) {}
+
+    void on_start(OrderGateway& gateway, const BookView& book) override;
+    void on_book_update(const BookView& book, Timestamp now) override;
+    void on_fill(const Fill& fill) override;
+    void on_order_ack(const Ack& ack) override;
+
+private:
+    void forget_bid();
+
+    OrderGateway* gateway_ = nullptr;
+    Timestamp start_;
+    Timestamp end_;
+    Qty qty_;
+    OurOrderId bid_ = 0;  // Zero if there is none.
+    std::optional<Price> bid_price_;
+    Qty left_ = 0;
+    bool cancelling_ = false;
 };
 
 }  // namespace lobsim::backtest

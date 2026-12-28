@@ -3,7 +3,7 @@
 Likely questions about this project, with answers written the way you'd say them. Say the **bold sentence** first; add the
 rest if they dig.
 
-**Status: Milestones 0 to 4.** Only claim what's built. The parser, order book, validation, the fast book and the backtester exist. The Python layer, ML and
+**Status: Milestones 0 to 5.** Only claim what's built. The parser, order book, validation, the fast book, the backtester and the Python layer exist. The market maker, ML and
 assistant don't yet. Sections for them are added as they're finished.
 
 ---
@@ -45,6 +45,9 @@ measurable, on real data.
 | Naive / queue-aware fill rate, AAPL | 52.0% / 45.4% |
 | The same for SIRI | 3.9% / 0.3% |
 | Loss per share, AAPL, naive / queue-aware | 2.97 / 3.68 cents |
+| AAPL bid mark-out at once, naive / queue-aware | +0.47 / −0.39 cents |
+| `follow` on AAPL, 0 / 50 µs / 1 ms delay | −$3,380 / −$5,184 / −$10,051 |
+| One call from C++ into Python | About 0.9 µs |
 | Machine | Apple M3 Pro, 18 GB |
 
 ---
@@ -202,6 +205,34 @@ order arrives that would have matched it.
 
 ---
 
+# Python and judging a strategy
+
+## "Why Python on top of C++?"
+**Ideas change ten times an afternoon; the engine doesn't.** The engine handles every message in C++. The strategy is a Python class whose methods C++ calls, through pybind11.
+
+## "What does it cost?"
+**About 0.9 µs per call for a small strategy.** A whole Apple day takes 2.7 seconds in Python and 1.4 in C++. Reading depth arrays costs about 3 µs. I can limit calls to one per interval, but 1 ms only cut the calls by 60%, so I call on every change by default.
+
+## "How do you know the Python side doesn't change results?"
+**The same strategies exist in both languages, and must give identical orders, fills and P&L**, on made-up markets and on Apple's real day.
+
+## "What about object lifetimes?"
+**Python can keep an object after the C++ behind it is gone.** The book and gateway hold a pointer that is cleared when the run ends, so late use raises an error. NumPy views keep their owner alive. I planted the bug that skips clearing: it crashed the interpreter.
+
+## "What's the GIL, and what did you do about it?"
+**One lock for running Python code.** The engine releases it and takes it only for each callback. So C++ strategies run in parallel threads; Python ones need processes.
+
+## "What's a mark-out?"
+**How far the mid moved in my favour some time after a fill.** On Apple, naive bids start 0.47 cents ahead. Queue-aware ones start 0.39 behind, and are 1.1 behind after 10 ms. It shows that the loss is adverse selection, and when it happens.
+
+## "What does latency cost you?"
+**For a bid that follows the best price on Apple: 53% more loss at 50 µs, and three times the loss at 1 ms.** The fill rate more than doubles at 1 ms. I read that as late cancels: I'm filled on the orders I wanted to pull.
+
+## "What's your Sharpe?"
+**From one day, no positive number would mean much.** The standard error is about 16 whatever the strategy: √252. My reports print it next to the ratio.
+
+---
+
 # Behavioural
 
 ## "Did you use AI tools?"
@@ -211,7 +242,7 @@ order arrives that would have matched it.
 **Look at the real data before writing the checks.** I'd have found out about halts and displayed prices before they looked like bugs.
 
 ## "What's missing?"
-**A real strategy.** So far only two test strategies have run; a market maker comes next, after the Python layer. And it's one day of data from one exchange. I'd want a busy day as well.
+**A real strategy.** So far only simple test strategies have run; a market maker comes next. And it's one day of data from one exchange. I'd want a busy day as well.
 
 ---
 

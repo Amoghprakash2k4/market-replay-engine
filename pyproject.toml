@@ -1,0 +1,35 @@
+[build-system]
+requires = ["scikit-build-core>=1.2", "pybind11>=3.1"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "lobsim"
+version = "0.1.0"
+description = "Python strategies on a C++ market replay and backtesting engine"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2.1", "pandas>=3.0", "matplotlib>=3.10"]
+
+[project.optional-dependencies]
+dev = ["pytest>=9", "ruff"]
+
+[tool.scikit-build]
+cmake.version = ">=3.25"
+cmake.build-type = "Release"
+build-dir = "build/python"
+build.targets = ["_core"]
+wheel.packages = ["python/lobsim", "python/research", "python/strategies"]
+
+[tool.scikit-build.cmake.define]
+LOBSIM_BUILD_PYTHON = true
+LOBSIM_BUILD_TESTS = false
+LOBSIM_NATIVE = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests/python"]
+
+[tool.ruff]
+line-length = 100
+src = ["python", "tests/python"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

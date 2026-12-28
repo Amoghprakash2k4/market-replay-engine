@@ -10,6 +10,7 @@ option(LOBSIM_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitiz
 option(LOBSIM_NATIVE "Optimise for the CPU of the build machine" OFF)
 option(LOBSIM_BUILD_TESTS "Build unit tests" ON)
 option(LOBSIM_BUILD_BENCH "Build microbenchmarks" OFF)
+option(LOBSIM_BUILD_PYTHON "Build the Python module" OFF)
 
 # These flags are global, not per target, so that GoogleTest is instrumented
 # too: ASan can report false container overflows when only half of a program
@@ -21,6 +22,11 @@ if(LOBSIM_SANITIZE)
 endif()
 if(LOBSIM_NATIVE)
   add_compile_options(-march=native)
+endif()
+
+# A Python module is a shared library, so the engine inside it must work at any address.
+if(LOBSIM_BUILD_PYTHON)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
 
 # Warnings are per target, so -Werror never applies to third-party code.
@@ -37,4 +43,7 @@ if(LOBSIM_BUILD_TESTS)
 endif()
 if(LOBSIM_BUILD_BENCH)
   add_subdirectory(bench)
+endif()
+if(LOBSIM_BUILD_PYTHON)
+  add_subdirectory(python)
 endif()

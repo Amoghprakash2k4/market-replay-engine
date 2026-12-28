@@ -17,6 +17,8 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | D9 | Three assumptions about cancels | Exact positions by default, the three as options | ITCH names every order |
 | D10 | Fill only on executions at our price | Also when a worse price trades, or an order arrives that would match ours | Otherwise a bid alone at its price could never fill |
 | D11 | A test that looking ahead "must fail" | The strategy has nothing to look at; tests show that changing the future doesn't change the past | Stronger than catching one cheat |
+| D12 | Depth arrays as zero-copy views | Views of a 10-level copy | The book is a tree; NumPy needs numbers side by side |
+| D13 | The date file and symbol are part of the config | They make a `Day`, loaded once for many runs | Loading takes several seconds |
 
 ## Known limits
 
@@ -35,6 +37,9 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | L11 | Hidden trades and executions out of turn never fill us | Slightly too few fills |
 | L12 | With several of our own orders at one price, the one behind can move up a little early | None of the current strategies does this |
 | L13 | Latency is a fixed number | Real delays vary, and are worst when the market is busy |
+| L14 | Mark-outs use NASDAQ's mid price, ignore fees, and skip fills too close to the end of the day | Good for comparing runs, not an exact account of profit |
+| L15 | The Sharpe error assumes that minutes are independent | The true error may be larger |
+| L16 | The Python module is tested under ASan by hand on the Mac, not in CI | A memory error on Linux only could be missed |
 
 ## Shortcuts in the code
 

@@ -53,4 +53,13 @@ struct RunResult {
 [[nodiscard]] RunResult run_backtest(const Config& config, std::span<const MarketEvent> events,
                                      Strategy& strategy);
 
+struct MidPoint {
+    Timestamp time{};
+    Price twice_mid{};
+};
+
+// Every change of the mid price while the market was open. For judging a strategy
+// after a run: a strategy that saw this would be looking ahead.
+[[nodiscard]] std::vector<MidPoint> mid_prices(std::span<const MarketEvent> events);
+
 }  // namespace lobsim::backtest

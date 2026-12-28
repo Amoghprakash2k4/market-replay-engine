@@ -105,10 +105,60 @@ Google Benchmark, median of 5: `make bench`.
 - Runs differ by 10 to 20%, so smaller differences are called noise.
 - The first 256 MB, up to just after the open, counts as warm-up for the allocation figure.
 
+## Python (Milestone 5)
+
+Measured 2026-12-28. Commit: pending.
+
+### Speed of a Python strategy: AAPL, 1,519,364 events
+
+`python -m research.speed data/12302019.NASDAQ_ITCH50 AAPL --repeat 7`. Median of 7 runs, taken in turns, loading not included.
+
+| Strategy | Book updates | Calls | Seconds | Range | Events/s |
+| --- | --- | --- | --- | --- | --- |
+| None | all | | 0.388 | 0.376-0.419 | 3.92 M |
+| `follow`, C++ | all | 1,512,179 | 1.386 | 1.361-1.504 | 1.10 M |
+| `follow`, Python | all | 1,512,179 | 2.707 | 2.630-2.764 | 0.56 M |
+| Sum 10 levels per side, Python | all | 1,512,179 | 5.031 | 4.772-5.420 | 0.30 M |
+| `follow`, C++ | at most every 1 ms | 603,356 | 1.195 | 1.185-1.370 | 1.27 M |
+| `follow`, Python | at most every 1 ms | 603,356 | 1.882 | 1.807-2.059 | 0.81 M |
+| Sum 10 levels per side, Python | at most every 1 ms | 603,356 | 2.228 | 2.188-2.520 | 0.68 M |
+| Sum 10 levels per side, Python | at most every 100 ms | 168,206 | 0.960 | 0.897-1.053 | 1.58 M |
+
+Python adds about 0.9 us per call to `follow`. Sampling also changes what the strategy does, so compare rows with the same interval.
+
+The same run checks that Python and C++ give identical tables: `join` and `follow`, with no delay and with 50 us.
+
+### Latency: `follow`, queue-aware, after fees
+
+`follow` keeps a bid for 100 shares at the best bid from 9:31 to 15:55, moves it when the price moves, and sells what it buys at once. Meant to lose money.
+The delay applies to each leg: data, orders and answers.
+
+| Stock | No delay | 50 us | 1 ms | Fill rate by shares: none / 50 us / 1 ms |
+| --- | --- | --- | --- | --- |
+| AAPL | -$3,379.82 | -$5,183.95 | -$10,051.25 | 4.0% / 5.1% / 9.2% |
+| INTC | -$1,017.25 | -$1,469.41 | -$1,840.88 | 30.8% / 40.2% / 46.3% |
+| BAC | -$452.61 | -$542.25 | -$711.79 | 38.7% / 45.2% / 50.0% |
+| SIRI | -$17.35 | -$24.72 | -$34.20 | 46.6% / 56.1% / 66.1% (about 100 orders) |
+
+### Mark-outs of filled bids: `join`, no delay
+
+Cents per share the mid moved in our favour, before fees.
+
+| Stock | Fill model | At once | 10 ms | 1 s | 10 s |
+| --- | --- | --- | --- | --- | --- |
+| AAPL | naive | +0.47 | -0.55 | -1.20 | -1.22 |
+| AAPL | queue-aware | **-0.39** | -1.10 | -1.73 | -1.69 |
+| INTC | naive | +0.29 | -0.14 | -0.21 | -0.30 |
+| INTC | queue-aware | **-0.14** | -0.42 | -0.44 | -0.47 |
+| BAC | naive | +0.30 | -0.04 | -0.12 | -0.15 |
+| BAC | queue-aware | **-0.13** | -0.40 | -0.44 | -0.38 |
+
+SIRI is left out: 7 queue-aware fills are too few. Everywhere else the naive model starts ahead and the queue-aware one starts behind.
+
 ## Backtests (Milestone 4)
 
 Measured 2026-12-27 with `build/release/tools/backtest FILE SYMBOL join|cross`. These are simulation results, so they are exact and repeat to
-the cent. Commit: pending.
+the cent. Commit: `b21f8ae`.
 
 **These strategies are test tools and are meant to lose money.** `join` places a bid for 100 shares at the best bid every 10 seconds from 9:31 to
 15:55, waits 5 seconds, cancels what is left, and sells what it got with a market order. `cross` buys 100 shares with a market

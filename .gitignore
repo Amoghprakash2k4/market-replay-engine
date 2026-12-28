@@ -9,3 +9,6 @@ __pycache__/
 # Market data is several GB; only the README describing it is tracked.
 data/*
 !data/README.md
+
+# Reports made by research.backtest
+out/

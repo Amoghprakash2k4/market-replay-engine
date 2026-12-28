@@ -8,8 +8,8 @@ queue-position-aware fills and a latency model.
 behind everyone who got there first. Rebuilding the exact book makes it possible to know who was ahead, and to measure how much the
 simple assumption overstates profit.
 
-**Status:** Milestones 0 to 4 of 9 are done: the parser, the order book, making it fast, and the backtester. The Python layer, ML signal and assistant
-aren't built yet. See [MILESTONES.md](MILESTONES.md).
+**Status:** Milestones 0 to 5 of 9 are done: the parser, the order book, making it fast, the backtester, and Python strategies with reports. The market maker, ML signal and
+assistant aren't built yet. See [MILESTONES.md](MILESTONES.md).
 
 ## Results so far
 
@@ -38,6 +38,10 @@ Every change that led there, including those that didn't help, is in [RESULTS.md
 
 The honest fills are also worse ones: AAPL lost 3.68 cents per share against 2.97, because waiting orders fill most easily when the price is about to move against them.
 
+**Being late costs money too.** A bid that follows AAPL's best price loses $3,380 with no delay, $5,184 at 50 µs and $10,051 at 1 ms: late cancels get filled just when they shouldn't.
+
+These are simple test strategies, and are meant to lose money. What matters is the difference between the rows.
+
 AAPL's book at 12:00, as rebuilt by `make replay`:
 
 ```
@@ -55,8 +59,37 @@ flowchart LR
     P --> B["BookBuilder<br/>one book per stock,<br/>checks every message"]
     B --> O["FastOrderBook<br/>array of price levels,<br/>FIFO queues, no allocation"]
     P --> T["Backtester<br/>queue position, latency, fees"]
-    T -.-> Y["Python, ML, assistant<br/>(Milestones 5 to 8)"]
+    T <--> Y["Python strategies<br/>and reports"]
+    Y -.-> Z["Market maker, ML, assistant<br/>(Milestones 6 to 8)"]
 ```
+
+## A strategy in Python
+
+```python
+import lobsim
+from lobsim import SECOND, Side, Strategy, at
+
+
+class BuyOnce(Strategy):
+    def on_start(self, gateway, book):
+        self.gateway, self.book = gateway, book
+        gateway.set_timer(at("10:00"))
+
+    def on_timer(self, now):
+        self.gateway.send_limit(Side.BUY, self.book.best_bid, 100)
+
+    def on_fill(self, fill):
+        print(f"bought {fill.qty} after {(fill.time - at('10:00')) / SECOND:.3f} s")
+
+
+day = lobsim.Day("data/12302019.NASDAQ_ITCH50", "AAPL")
+result = lobsim.run(day, BuyOnce(), lobsim.Config(order_latency_ns=50_000))
+print(result.orders)
+```
+
+`python -m research.backtest FILE SYMBOL join|follow OUTPUT` writes a table and this picture. The bottom chart shows how far the price moves after each fill:
+
+![Report for a simple strategy on AAPL](docs/images/aapl_join_dashboard.png)
 
 ## Documents
 
@@ -87,6 +120,8 @@ GoogleTest and Google Benchmark.
 | `make data`  | Download one trading day into `data/` (3.5 GB, 8 GB unpacked) |
 | `make stats` | Print message counts for the downloaded day                   |
 | `make replay`| Rebuild and check every order book for the downloaded day     |
+| `make python`| Create `.venv` and install the Python module (3.12+)         |
+| `make python-test` | The same, then the Python tests                        |
 | `make docs`  | Rebuild the PDFs (needs Node 22+, Chrome and internet)       |
 | `make format`| Format the C++ code (needs clang-format)                     |
 
@@ -101,7 +136,7 @@ than the operating system supports. Update the Xcode Command Line Tools.
 | `tests/`     | GoogleTest unit and property tests                   |
 | `bench/`     | Google Benchmark microbenchmarks                     |
 | `tools/`     | Command-line programs, such as `itch_stats`          |
-| `python/`    | pybind11 module, strategies and research             |
+| `python/`    | pybind11 module, strategies, metrics and reports     |
 | `assistant/` | Spring Boot + Spring AI service                      |
 | `data/`      | ITCH sample files (git-ignored)                      |
 | `docs/`      | Learning notes, design, prerequisites, interview prep |

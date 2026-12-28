@@ -37,6 +37,9 @@ struct Config {
     // Exchange to strategy, for acks and fills.
     std::chrono::nanoseconds response_latency{0};
     Fees fees{};
+    // Zero: on_book_update runs after every change. Otherwise at most once per
+    // interval of market time, at a multiple of it, and only if the book changed.
+    std::chrono::nanoseconds book_update_interval{0};
     // How often to record position and P&L while the market is open.
     std::chrono::nanoseconds pnl_interval{std::chrono::seconds{1}};
 };

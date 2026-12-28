@@ -3,6 +3,7 @@
 #include <limits>
 #include <queue>
 #include <stdexcept>
+#include <unordered_map>
 
 #include "backtest/exchange.hpp"
 
@@ -32,6 +33,9 @@ public:
     }
     void set_timer(Timestamp when) override { schedule(std::max(when, now_), Timer{}); }
     [[nodiscard]] Timestamp now() const override { return now_; }
+    [[nodiscard]] const std::map<OurOrderId, OpenOrder>& open_orders() const override {
+        return open_orders_;
+    }
 
 private:
     struct OrderArrival {
@@ -41,7 +45,16 @@ private:
         OurOrderId id = 0;
     };
     struct Timer {};
-    using Action = std::variant<OrderArrival, CancelArrival, Timer, Ack, Fill>;
+    struct BookUpdate {};
+    using Action = std::variant<OrderArrival, CancelArrival, Timer, BookUpdate, Ack, Fill>;
+
+    // A change of `shares_ahead` on its way to the strategy with the market data.
+    struct QueueNews {
+        OurOrderId id = 0;
+        std::uint64_t ahead = 0;
+        Timestamp time;
+        std::size_t events = 0;  // Market events the strategy must have seen first.
+    };
 
     struct Scheduled {
         Timestamp time;
@@ -64,6 +77,9 @@ private:
     void perform(const Action& action);
     void collect_reports();
     void record_pnl(Timestamp time);
+    void announce_book();
+    void send_queue_news();
+    void receive_queue_news();
 
     Config config_;
     std::span<const MarketEvent> events_;
@@ -74,6 +90,12 @@ private:
     BookView view_{seen_};
     std::priority_queue<Scheduled, std::vector<Scheduled>, Later> scheduled_;
     std::uint64_t next_sequence_ = 0;
+    std::size_t at_exchange_ = 0;  // Next event to happen.
+    std::size_t at_strategy_ = 0;  // Next event for the strategy to hear of.
+    bool book_update_scheduled_ = false;
+    std::map<OurOrderId, OpenOrder> open_orders_;
+    std::unordered_map<OurOrderId, std::uint64_t> last_sent_ahead_;
+    std::deque<QueueNews> queue_news_;
     Timestamp now_;
     Timestamp next_pnl_ = kNever;
     RunResult result_;
@@ -81,12 +103,10 @@ private:
 
 RunResult Simulation::run() {
     strategy_.on_start(*this, view_);
-    std::size_t at_exchange = 0;  // Next event to happen.
-    std::size_t at_strategy = 0;  // Next event for the strategy to hear of.
-    while (at_strategy < events_.size()) {
+    while (at_strategy_ < events_.size()) {
         const Timestamp market =
-            at_exchange < events_.size() ? time_of(events_[at_exchange]) : kNever;
-        const Timestamp delivery = after(time_of(events_[at_strategy]), config_.data_latency);
+            at_exchange_ < events_.size() ? time_of(events_[at_exchange_]) : kNever;
+        const Timestamp delivery = after(time_of(events_[at_strategy_]), config_.data_latency);
         const Timestamp own = scheduled_.empty() ? kNever : scheduled_.top().time;
         if (market <= delivery && market <= own) {
             if (market < now_) {
@@ -94,10 +114,10 @@ RunResult Simulation::run() {
                                             to_string(market));
             }
             advance(market);
-            market_event(events_[at_exchange++]);
+            market_event(events_[at_exchange_++]);
         } else if (delivery <= own) {
             advance(delivery);
-            deliver(events_[at_strategy++]);
+            deliver(events_[at_strategy_++]);
         } else {
             advance(own);
             const Action action = scheduled_.top().action;
@@ -117,10 +137,48 @@ void Simulation::advance(Timestamp time) {
     now_ = time;
 }
 
+void Simulation::send_queue_news() {
+    for (const Exchange::Resting& r : exchange_.resting()) {
+        const std::uint64_t ahead = r.queue.ahead();
+        const auto [last, is_new] = last_sent_ahead_.try_emplace(r.order->id, ahead);
+        if (is_new || last->second != ahead) {
+            last->second = ahead;
+            queue_news_.push_back({.id = r.order->id,
+                                   .ahead = ahead,
+                                   .time = after(now_, config_.data_latency),
+                                   .events = at_exchange_});
+        }
+    }
+}
+
+// The time alone isn't enough: of several events at one instant, the strategy may
+// have heard only the first.
+void Simulation::receive_queue_news() {
+    while (!queue_news_.empty() && queue_news_.front().time <= now_ &&
+           queue_news_.front().events <= at_strategy_) {
+        const QueueNews& news = queue_news_.front();
+        if (const auto order = open_orders_.find(news.id); order != open_orders_.end()) {
+            order->second.shares_ahead = news.ahead;
+        }
+        queue_news_.pop_front();
+    }
+}
+
+void Simulation::announce_book() {
+    const auto interval = static_cast<std::uint64_t>(config_.book_update_interval.count());
+    if (interval == 0) {
+        strategy_.on_book_update(view_, now_);
+    } else if (!book_update_scheduled_) {
+        book_update_scheduled_ = true;
+        schedule(Timestamp{(now_.ns + interval - 1) / interval * interval}, BookUpdate{});
+    }
+}
+
 void Simulation::market_event(const MarketEvent& event) {
     const bool was_open = exchange_.is_open();
     exchange_.on_market(event);
     collect_reports();
+    send_queue_news();
     if (exchange_.is_open()) {
         const auto twice_mid = exchange_.book().twice_mid();
         result_.twice_mid = twice_mid.value_or(result_.twice_mid);
@@ -172,23 +230,42 @@ void Simulation::deliver(const MarketEvent& event) {
                                          event);
     if (changes_book) {
         update_book(seen_, event);
-        strategy_.on_book_update(view_, now_);
+        receive_queue_news();
+        announce_book();
     }
 }
 
 void Simulation::perform(const Action& action) {
+    receive_queue_news();
     std::visit(Overloaded{
                    [&](const OrderArrival& a) {
                        exchange_.submit(result_.orders[a.id - 1], now_);
                        collect_reports();
+                       send_queue_news();
                    },
                    [&](const CancelArrival& a) {
                        exchange_.cancel(a.id, now_);
                        collect_reports();
                    },
                    [&](const Timer&) { strategy_.on_timer(now_); },
-                   [&](const Ack& ack) { strategy_.on_order_ack(ack); },
-                   [&](const Fill& fill) { strategy_.on_fill(fill); },
+                   [&](const BookUpdate&) {
+                       book_update_scheduled_ = false;
+                       strategy_.on_book_update(view_, now_);
+                   },
+                   [&](const Ack& ack) {
+                       if (ack.type == AckType::Rejected || ack.type == AckType::Cancelled) {
+                           open_orders_.erase(ack.id);
+                       }
+                       strategy_.on_order_ack(ack);
+                   },
+                   [&](const Fill& fill) {
+                       const auto order = open_orders_.find(fill.order);
+                       order->second.filled += fill.qty;
+                       if (order->second.filled == order->second.qty) {
+                           open_orders_.erase(order);
+                       }
+                       strategy_.on_fill(fill);
+                   },
                },
                action);
 }
@@ -200,6 +277,7 @@ OurOrderId Simulation::send(Side side, std::optional<Price> limit, Qty qty) {
     order.limit = limit;
     order.qty = qty;
     order.sent = now_;
+    open_orders_.emplace(order.id, OpenOrder{.side = side, .limit = limit, .qty = qty});
     schedule(after(now_, config_.order_latency), OrderArrival{order.id});
     return order.id;
 }
@@ -249,10 +327,33 @@ RunResult run_backtest(const Config& config, std::span<const MarketEvent> events
         config.response_latency < kZero) {
         throw std::invalid_argument("latencies can't be negative");
     }
+    if (config.book_update_interval < kZero) {
+        throw std::invalid_argument("the book update interval can't be negative");
+    }
     if (config.pnl_interval <= kZero) {
         throw std::invalid_argument("the P&L interval must be positive");
     }
     return Simulation{config, events, strategy}.run();
+}
+
+std::vector<MidPoint> mid_prices(std::span<const MarketEvent> events) {
+    std::vector<MidPoint> mids;
+    Exchange exchange{Config{}};
+    for (const MarketEvent& event : events) {
+        exchange.on_market(event);
+        const auto twice_mid = exchange.book().twice_mid();
+        if (!exchange.is_open() || !twice_mid ||
+            (!mids.empty() && mids.back().twice_mid == *twice_mid)) {
+            continue;
+        }
+        const Timestamp now = time_of(event);
+        if (!mids.empty() && mids.back().time == now) {
+            mids.back().twice_mid = *twice_mid;
+        } else {
+            mids.push_back({.time = now, .twice_mid = *twice_mid});
+        }
+    }
+    return mids;
 }
 
 }  // namespace lobsim::backtest

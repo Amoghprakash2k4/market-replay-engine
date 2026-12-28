@@ -8,9 +8,9 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M1 | ITCH 5.0 parser | ✅ 2026-12-25 | `60b954d` |
 | M2 | Order book and validation | ✅ 2026-12-26 | `861cd35` |
 | M3 | Performance engineering | ✅ 2026-12-27 | `07bf6a2` |
-| M4 | Backtester with queue-aware fills | ✅ 2026-12-27 | not committed yet |
-| **M5** | **Python bindings and metrics** | **next** | |
-| M6 | Market maker: naive vs realistic fills | planned | |
+| M4 | Backtester with queue-aware fills | ✅ 2026-12-27 | `b21f8ae` |
+| M5 | Python bindings and metrics | ✅ 2026-12-28 | not committed yet |
+| **M6** | **Market maker: naive vs realistic fills** | **next** | |
 | M7 | ML signal from order book features | planned | |
 | M8 | Spring AI research assistant | planned | |
 | M9 | README, reproducibility, interview prep | planned | |
@@ -85,8 +85,18 @@ auctions never fill us. Reasons: [DESIGN](docs/DESIGN.md).
 
 **Found on the way:** the first Linux run of M1 to M3 failed, in the allocation counter used by a test and a tool, not in the engine. Fixed in `355c200`.
 
-## M5: Python bindings and metrics
+## M5: Python bindings and metrics ✅
+
 **Done when:** `pip install -e .` works, a 20-line Python strategy runs on a full symbol-day, and the report shows P&L, inventory and mark-outs.
+
+**Result:** all three work. The strategy is about 30 lines, and gives -$3,892.16 on AAPL, the same to the cent as in C++. A call into Python costs about 0.9 µs. 147 C++ and 45 Python tests, on the Mac and
+on Ubuntu, and the Python tests also under ASan on the Mac.
+
+**Findings:** queue-aware bids are behind from the instant they fill (AAPL -0.39 cents, naive +0.47). For a strategy that follows the price, 50 µs of delay costs 53% more on AAPL.
+
+**Decided:** strategies are called on every change by default, since 1 ms sampling removes only 60% of the calls. Queue positions reach the strategy as late as the market data.
+
+**Planted bugs:** 27. One got through (state left over from an earlier run) and one didn't compile. Both now have tests, and all are caught.
 
 ## M6: Market maker, naive vs realistic
 **Done when:** `FINDINGS.md` states the P&L gap with numbers, a clear explanation and charts. No tuning to look profitable.

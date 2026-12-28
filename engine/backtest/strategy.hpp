@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -37,6 +38,18 @@ struct MarketTrade {
     bool hidden = false;
 };
 
+// One of our orders, as far as the strategy has been told. Unlike OrderRecord, it
+// never shows what has happened at the exchange but not been reported yet.
+struct OpenOrder {
+    Side side = Side::Buy;
+    std::optional<Price> limit{};  // Empty for a market order.
+    Qty qty = 0;
+    Qty filled = 0;
+    // Our place in the queue, worked out from the market data delivered so far.
+    // Empty until that data reaches the moment the order joined the book.
+    std::optional<std::uint64_t> shares_ahead{};
+};
+
 // The strategy's only way to act. Everything here is a request that reaches the
 // exchange after the order latency.
 class OrderGateway {
@@ -53,6 +66,8 @@ public:
     // Asks for an on_timer call. A time in the past means now.
     virtual void set_timer(Timestamp when) = 0;
     [[nodiscard]] virtual Timestamp now() const = 0;
+    // By id, so oldest first. An order leaves when we hear that it is finished.
+    [[nodiscard]] virtual const std::map<OurOrderId, OpenOrder>& open_orders() const = 0;
 };
 
 // Virtual functions, unlike the parser's handlers: strategies are chosen at run

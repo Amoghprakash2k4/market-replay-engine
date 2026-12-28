@@ -132,9 +132,33 @@ trading resumed at most 100 ms ago.
 ### Results as CSV
 **Rejected.** Parquet: a large dependency for files of a few megabytes.
 
+## M5
+
+### Strategies are called on every change, with sampling as an option
+**Decision.** `book_update_interval_ns` limits calls to one per interval, at multiples of it, and only after a change.
+**Why not 1 ms by default, as first planned.** It removes only 60% of AAPL's calls, and a full day takes seconds either way. Reacting late by default would be a hidden cost.
+
+### Queue positions travel with the market data
+**Decision.** `shares_ahead` reaches the strategy after the data delay, and never before the message that caused it.
+**Rejected.** Showing the exchange's current value: that's looking ahead. Recomputing it on the strategy's side: a second copy of the fill rules that could disagree.
+
+### Prices and times cross as whole numbers
+**Why.** A float would be rounded silently. Now it's a TypeError, and `price("190.25")` is exact. Dollars appear only in reports.
+
+### Python never holds a bare pointer into the engine
+**Decision.** The book and gateway given to a strategy are emptied when the run ends. Using them later raises an error.
+
+### The GIL is released for the run and taken per call
+**Why.** C++ strategies then run in parallel. **Cost.** Taking the lock on each call, part of the 0.9 µs.
+
+### The same strategies in both languages
+**Why.** Identical results are the only convincing test of the crossing, and the pair measures its cost.
+
+### Metrics are separate small functions of tables
+**Why.** Each can be tested on an example worked by hand. The report only formats.
+
 ## Open, to decide later
 
 | When | Question | Leaning towards |
 |---|---|---|
-| M5 | How often should a Python strategy be called? | Every 1 ms of market time, with every event as an option |
 | M6 | Should our market orders use up the shares they take? | Only if a strategy trades often enough for it to matter |

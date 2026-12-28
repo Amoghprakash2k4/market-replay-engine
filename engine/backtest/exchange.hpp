@@ -24,6 +24,12 @@ using Report = std::variant<Ack, Fill>;
 // orders are refused, and those already waiting are cancelled.
 class Exchange {
 public:
+    struct Resting {
+        OrderRecord* order = nullptr;
+        Price price{};
+        QueuePosition queue;
+    };
+
     explicit Exchange(const Config& config) : config_(config) {}
 
     void on_market(const MarketEvent& event);
@@ -33,16 +39,12 @@ public:
 
     [[nodiscard]] bool is_open() const noexcept { return in_hours_ && trading_; }
     [[nodiscard]] const book::OrderBook& book() const noexcept { return book_; }
+    // Our waiting orders. Per side: best price first, then oldest first.
+    [[nodiscard]] const std::vector<Resting>& resting() const noexcept { return resting_; }
     // What happened since the last call, oldest first.
     [[nodiscard]] std::vector<Report> take_reports() { return std::exchange(reports_, {}); }
 
 private:
-    struct Resting {
-        OrderRecord* order = nullptr;
-        Price price{};
-        QueuePosition queue;
-    };
-
     // `order` is the exchange's order as it was before the event.
     void on_execution(const book::Order& order, Qty qty, Price trade_price, bool auction,
                       Timestamp now);
@@ -67,7 +69,7 @@ private:
 
     Config config_;
     book::OrderBook book_;
-    std::vector<Resting> resting_;  // Per side: best price first, then oldest first.
+    std::vector<Resting> resting_;
     std::vector<Report> reports_;
     bool in_hours_ = false;
     bool trading_ = true;  // Until told otherwise, as in BookBuilder.

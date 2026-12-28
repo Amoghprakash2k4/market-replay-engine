@@ -29,8 +29,9 @@ flowchart TB
     PAR --> BB["BookBuilder: one book per stock, checks every message (M2)"]
     BB --> OB["Order book: price levels, each with a queue (M2, made fast in M3)"]
     PAR --> BT["Backtester: queue position and latency (M4)"]
-    BT -.-> PY["Python: strategies, metrics, ML (M5 to M7)"]
-    PY -.-> AI["Spring AI assistant (M8)"]
+    BT --> PY["Python: strategies and reports (M5)"]
+    PY -.-> ML["Market maker, ML signal (M6, M7)"]
+    ML -.-> AI["Spring AI assistant (M8)"]
 ```
 
 Solid arrows are built; dotted ones are planned.
@@ -42,7 +43,8 @@ Solid arrows are built; dotted ones are planned.
 | M2 Order book | Can I rebuild every book, and prove it is right? | Done |
 | M3 Performance | How fast can it go, and what made the difference? | Done |
 | M4 Backtester | Would my order really have filled? | Done |
-| M5 to M8 | Python, market maker experiment, ML signal, assistant | Planned |
+| M5 Python | Can I write a strategy in Python, and judge it fairly? | Done |
+| M6 to M8 | Market maker experiment, ML signal, assistant | Planned |
 
 **The layering rule.** Each layer knows only the one below it. The parser has never heard of an order book; the order
 book has never heard of ITCH. `BookBuilder` is the only piece that knows both. That is why the book can be tested with
@@ -1012,6 +1014,209 @@ That we work out our fills correctly if everyone else acts as they did. It can't
 
 ---
 
+# M5: Python on top
+
+**Status:** done (2026-12-28). Strategies can be written in Python, and every run gives a standard report. 147 C++ and 45 Python tests.
+
+## 0. Words you need first
+
+| Term | Meaning |
+|---|---|
+| **extension module** | A compiled library that Python can import |
+| **binding** | Code that makes a C++ class usable from Python |
+| **trampoline** | A C++ class that passes virtual calls on to Python methods |
+| **GIL** | The lock that lets only one thread run Python at a time |
+| **zero-copy view** | A NumPy array that shows someone else's memory |
+| **mark-out** | How far the mid moved in our favour some time after a fill |
+| **drawdown** | The fall from the highest profit so far |
+
+The [M5 prerequisites](prerequisites) explain each from zero.
+
+## 1. The result
+
+A whole strategy, from `python/strategies/join_best_bid.py`, is about 30 lines. The heart of it:
+
+```python
+class JoinBestBid(Strategy):
+    def on_start(self, gateway, book):
+        self.gateway, self.book = gateway, book
+        gateway.set_timer(self.next_round)
+
+    def on_timer(self, now):
+        ...
+        if best := self.book.best_bid:
+            self.bid = self.gateway.send_limit(Side.BUY, best, self.qty)
+```
+
+Running it on AAPL's real day gives **−$3,892.16, the same to the cent as the C++ version in M4**. And one command makes a report:
+
+```
+python -m research.backtest data/12302019.NASDAQ_ITCH50 AAPL join out/aapl_join
+```
+
+![AAPL dashboard](images/aapl_join_dashboard.png)
+
+## 2. The parts
+
+```mermaid
+flowchart LR
+    S["Your strategy (Python)"] <--> B["bindings.cpp: trampoline, BookView, gateway"]
+    B <--> E["C++ engine (M4)"]
+    E --> R["Result: tables"]
+    R --> M["metrics.py"] --> P["report.py: picture and table"]
+```
+
+| File | Job |
+|---|---|
+| `python/bindings.cpp` | Compiled into `lobsim._core`. The only file that knows both languages |
+| `python/lobsim/__init__.py` | The friendly half: `run()`, tables, `price("190.25")`, `at("9:31")` |
+| `python/strategies/` | `JoinBestBid` and `FollowBid`, each with a C++ twin |
+| `python/research/metrics.py` | Every number in a report, each a small function |
+| `python/research/report.py` | `save_report()`: the dashboard and the table |
+| `python/research/backtest.py`, `speed.py` | Programs: one run with a report; the speed comparison |
+| `pyproject.toml` | Tells pip to build with CMake |
+
+## 3. One call, step by step
+
+The engine wants to tell the strategy that the book changed:
+
+1. C++ calls the virtual function `on_book_update`. For a Python strategy that lands in `PyStrategy`, the trampoline.
+2. Does this strategy define the method at all? Checked once at the start. If not, return at once: no lock, no Python.
+3. Take the GIL. The engine runs without it, so other Python threads can work meanwhile.
+4. Find the Python method and call it.
+5. If it raises, the exception travels through the C++ engine, ends the run, and arrives in your Python code as usual.
+
+## 4. Two objects that could have been dangerous
+
+The strategy keeps `gateway` and `book`. In C++ both are references to things that vanish when the run ends. Python doesn't know that, and would happily use them later: a dangling pointer, from Python.
+
+So Python gets a small object holding a pointer, and the end of every run clears it, even after an exception. Using it later raises "the backtest is over". The planted bug that skips this **crashed Python outright**, which shows
+what the check is worth.
+
+**The depth arrays.** `book.bid_prices` is a NumPy view of C++ memory: read-only, and it keeps its owner alive. The plan said zero-copy. That's only half possible: the book is a tree, and NumPy needs numbers side by side. So C++ first
+copies 10 levels into a flat array, and NumPy looks at that. What's avoided is a Python object per number.
+
+## 5. Your orders, without looking ahead
+
+`gateway.open_orders` shows your orders and `shares_ahead`. This is easy to get wrong: the engine knows the *true* queue position now, but with a delay you couldn't.
+
+- A fill counts only once you've been **told** of it.
+- A change of `shares_ahead` travels with the market data, equally late.
+- Two messages can carry the same time. After hearing the first, you must not know the second. So each change also remembers how many messages come before it. A test has exactly this case.
+
+## 6. What Python costs
+
+AAPL, 1.52 million events, median of 7 runs:
+
+| Strategy | Called | Seconds | Events/s |
+|---|---|---|---|
+| None | | 0.39 | 3.9 M |
+| `follow` in C++ | Every change | 1.39 | 1.10 M |
+| `follow` in Python | Every change | 2.71 | 0.56 M |
+| Arithmetic on 10 levels, Python | Every change | 5.03 | 0.30 M |
+| Arithmetic on 10 levels, Python | At most every 1 ms | 2.23 | 0.68 M |
+| Arithmetic on 10 levels, Python | At most every 100 ms | 0.96 | 1.58 M |
+
+**About 0.9 µs per call** for the small strategy: (2.71 − 1.39) s ÷ 1.51 million calls. The one that reads arrays costs about 3 µs.
+
+**1 ms helps less than you'd think.** It cuts 1.51 million calls to 603,000, not to a few thousand, because AAPL often has quiet milliseconds with a single change. So every change is the default, and a whole day still takes seconds.
+
+## 7. Reading a report
+
+**Mark-outs answer a question P&L can't: when does the money go?** AAPL, `join`, cents per share for the bids that filled:
+
+| After the fill | At once | 10 ms | 1 s | 10 s |
+|---|---|---|---|---|
+| Naive | **+0.47** | −0.55 | −1.20 | −1.22 |
+| Queue-aware | **−0.39** | −1.10 | −1.73 | −1.69 |
+
+A waiting bid buys below the mid, so it should start ahead. The naive model says it does. **Honestly simulated, the average fill is behind from its first instant**, because it often happens as the price level breaks. By 10 ms, most of
+the damage is done. Nobody reacts by hand in 10 ms.
+
+**Sharpe: −324 ± 16.** Is that real? Yes: it's 20 errors away from zero. This strategy pays the spread about 170 times an hour, so it loses steadily. But look at the ±16. It's the same for *every* one-day test:
+
+```
+the ratio per minute is uncertain by about 1 / √390
+per year: √98,280 / √390 = √252 = 15.9
+```
+
+So a one-day Sharpe of 10, which would be sensational, can't be told apart from zero. The report prints this error next to the number.
+
+## 8. Latency finally matters
+
+In M4, 50 µs changed nothing, since `join` acts on a clock. `FollowBid` reacts: it keeps a bid at the best price, and moves it whenever that price moves.
+
+| AAPL, queue-aware | No delay | 50 µs each way | 1 ms each way |
+|---|---|---|---|
+| Result | −$3,380 | **−$5,184** | **−$10,051** |
+| Shares filled of those bid | 4.0% | 5.1% | 9.2% |
+
+**Slower means more fills, and that's the problem.** When the price is about to drop, you want to cancel. If your cancel is late, someone sells to you first. The extra fills are the ones you were trying to avoid.
+
+## 9. How it's tested
+
+- **Both languages must agree.** Two strategies, each in Python and C++, with both fill models, with and without delays and sampling: every table identical. On AAPL's real day too.
+- **Metrics by hand.** Tiny examples whose answers you can work out on paper, such as those in the lesson.
+- **No market data needed.** `itch_file.py` writes small ITCH files, so this runs in Linux CI.
+- **Under the memory checker.** The Python tests also pass with ASan built into the module. That's a manual step on the Mac, not part of CI.
+- **27 planted bugs.** One got through: a strategy used twice remembered its last run. Another was stopped by the compiler before any test could see it. Both now have a test, and all 27 are caught.
+
+**Things that went wrong.** The install failed because pybind11's symbol-stripping step can't handle a path with parentheses, like "iCloud Drive (Archive)"; it's switched off. And the first inventory chart sampled once a second, so `follow`, which holds shares for microseconds,
+seemed to hold none. It's now calculated exactly from the fills.
+
+## 10. What it doesn't do
+
+- **No strategy here makes money**, and none is meant to. M6 brings a real one.
+- **Mark-outs use NASDAQ's own mid price**, and ignore fees.
+- **Threads don't speed up Python strategies**, because of the GIL. Use processes. C++ strategies do run in parallel threads.
+- **One day of data**, as before.
+
+## 11. Study questions (with answers)
+
+**Q1. Why does the trampoline take the GIL, instead of holding it for the whole run?**
+<details><summary>Answer</summary>
+
+Most of a run is C++ that needs no Python. Without the lock, other threads can use it meanwhile, and C++ strategies can run in parallel.
+</details>
+
+**Q2. Why is `shares_ahead` delayed, when the engine knows the exact value?**
+<details><summary>Answer</summary>
+
+In reality you'd work it out from the market data, which reaches you late. Showing the current value would be looking ahead.
+</details>
+
+**Q3. `book.bid_prices` is a view. What are its two dangers, and what's done about each?**
+<details><summary>Answer</summary>
+
+The memory could vanish: the array keeps its owner alive. The numbers change later: that can't be prevented, so copy what you keep. It's also read-only.
+</details>
+
+**Q4. Why does a price of `190.25` raise a TypeError?**
+<details><summary>Answer</summary>
+
+Prices cross as whole numbers of 1/10000 dollar. Accepting a float would mean rounding silently. `price("190.25")` converts exactly.
+</details>
+
+**Q5. A mark-out starts at +0.47 and falls to −1.20 after a second. What happened?**
+<details><summary>Answer</summary>
+
+You bought below the mid, then the price dropped past your price: adverse selection.
+</details>
+
+**Q6. Why can more latency give a strategy more fills?**
+<details><summary>Answer</summary>
+
+Its cancels arrive late. Orders it wanted to pull are still there when the price moves through them. Those are the bad fills.
+</details>
+
+**Q7. A friend's one-day backtest has a Sharpe of 12. What do you say?**
+<details><summary>Answer</summary>
+
+One day can't show that. The error is about ±16 whatever the strategy. They'd need months of days.
+</details>
+
+---
+
 # Glossary
 
 | Term | Meaning |
@@ -1025,16 +1230,20 @@ That we work out our fills correctly if everyone else acts as they did. It can't
 | **FIFO** | First in, first out |
 | **fill** | An order trading, fully or partly |
 | **handler** | An object whose functions the parser calls, one per message type |
+| **GIL** | The lock that lets only one thread run Python at a time |
 | **hidden order** | An order not shown in the book; visible only when it trades |
 | **iterator** | A handle to an element in a container |
 | **ITCH** | NASDAQ's order-by-order data feed |
 | **ladder** | An array of price levels, one place per tick |
 | **look-ahead** | Using information before it could have been known |
 | **maker / taker** | The side that was waiting / the side that traded on arrival |
+| **mark-out** | How far the mid moved in our favour some time after a fill |
 | **market maker** | A trader who quotes both sides and hopes to earn the spread |
 | **pool** | A block of memory handed out in equal slots, avoiding the heap |
 | **RAII** | Tying a resource to an object's lifetime, so the destructor always releases it |
 | **reference book** | The slow, simple implementation used as the referee in tests |
+| **Sharpe ratio** | Average profit divided by its wobble, per year |
 | **stock locate** | A stock's number for the day |
 | **template** | Code the compiler generates per type; Java generics share one copy instead |
+| **trampoline** | A C++ class that passes virtual calls on to Python |
 | **tick** | The smallest price step: 1 cent for stocks at $1 or more |

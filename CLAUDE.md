@@ -4,19 +4,19 @@ Read this first in every new session. Then read [MILESTONES.md](MILESTONES.md) f
 [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md) for that milestone's exact tasks.
 
 ## What this is
-lobsim: a C++20 engine that replays a day of NASDAQ ITCH 5.0, rebuilds every order book, and will backtest strategies
+lobsim: a C++20 engine that replays a day of NASDAQ ITCH 5.0, rebuilds every order book, and backtests strategies
 with queue-aware fills and latency. A portfolio project for quant developer roles, and a **learning project**: the owner
 must be able to defend every line in an interview.
 
-## Status (2026-12-27)
-- **M0 to M4 done.** 139 tests pass in release and under ASan + UBSan. Numbers are in [RESULTS.md](RESULTS.md).
+## Status (2026-12-28)
+- **M0 to M5 done.** 147 C++ tests pass in release and under ASan + UBSan, and 45 Python tests. Numbers are in [RESULTS.md](RESULTS.md).
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
-- M4 and its documents aren't committed until the owner asks. RESULTS.md and MILESTONES.md say "pending" or "not committed yet" where its hash belongs.
-- **Next: M5, Python bindings and metrics.** Not started.
+- M4 and M5 aren't committed until the owner asks. RESULTS.md and MILESTONES.md say "pending" or "not committed yet" where their hashes belong.
+- **Next: M6, market maker, naive vs realistic.** Not started.
 - M1 to M3 pass in Linux CI since `355c200`.
 
-## Before starting M5
-1. Have the owner read [docs/prerequisites/M5.pdf](docs/prerequisites/M5.pdf).
+## Before starting M6
+1. Have the owner read [docs/prerequisites/M6.pdf](docs/prerequisites/M6.pdf).
 
 ## How the owner wants to work
 - Backend engineer: strong in Java and Spring Boot, basic to intermediate C++, new to trading. Explain each C++ performance idea
@@ -45,7 +45,7 @@ must be able to defend every line in an interview.
 | `MILESTONES.md` | Status and checklists |
 | `RESULTS.md` | Every measured number, with commit |
 | `docs/EXPLANATION.md` | The owner's learning notes, one chapter per milestone |
-| `docs/prerequisites/M0..M5.pdf` | What to learn before each milestone, PDFs only; sources in `docs/sources/prerequisites/` |
+| `docs/prerequisites/M0..M6.pdf` | What to learn before each milestone, PDFs only; sources in `docs/sources/prerequisites/` |
 | `docs/INTERVIEW_PREP.md` | Questions and answers |
 | `docs/DESIGN.md`, `docs/DEVIATIONS.md` | Decisions; departures from the plan and limits |
 | `docs/PROJECT_BRIEF.md` | The original plan |
@@ -59,18 +59,20 @@ engine/itch/     MappedFile -> Parser (template) -> handler callbacks; decode.hp
 engine/book/     FastOrderBook = PriceLadder + Pool + OrderIndex, sharing BookStorage; OrderBook (simple referee);
                  MapBooks / FastBooks (one book per stock); BookBuilder (all checks, BuildStats)
 engine/backtest/ run_backtest = Simulation (clock, delays) -> Exchange (fill rules) -> QueuePosition; Strategy + OrderGateway; one stock
+python/          bindings.cpp (trampoline) -> lobsim/ (run, tables) -> research/ (metrics, report, backtest, speed); strategies/ has twins of C++ ones
 tools/           itch_stats, replay, book_bench, backtest
-tests/           mirrors engine/; allocation_test.cpp is its own program (it replaces operator new); tests/book/reference_book.hpp is the slow referee
+tests/           mirrors engine/; allocation_test.cpp is its own program (it replaces operator new); python/ is pytest, itch_file.py writes made-up ITCH files; tests/book/reference_book.hpp is the slow referee
 bench/           price and full-day parse benchmarks
 ```
 
 ## Commands
 ```
 make test      release build + tests
-make asan      debug build + tests under sanitizers (about 70 s)
+make asan      debug build + tests under sanitizers (about 85 s)
 make bench     benchmarks (full-day parse needs the data file)
 make stats     message counts, about 16 s
 make replay    rebuild and check every book, about 1 minute; exits non-zero on any violation
+make python-test   install the Python module into .venv and test it; needed again after every C++ change
 make docs      rebuild the PDFs (Node 22+, Chrome, internet)
 ```
 
@@ -88,6 +90,10 @@ make docs      rebuild the PDFs (Node 22+, Chrome, internet)
 - Linux CI uses GCC 13, which is stricter than Clang. Struct fields need `= x` or `{}` for designated initialisers. To check before pushing, run
   the presets in an ubuntu:24.04 Docker container with `ASAN_OPTIONS=detect_stack_use_after_return=0`.
 - Time in a backtest only moves in `Simulation::advance`, which records P&L that is due first.
+- What a strategy sees must be delayed too: `open_orders` and `shares_ahead` go through `receive_queue_news`, never straight from `Exchange`.
+- `pybind11_add_module` needs NO_EXTRAS: its strip step breaks on the parentheses in this path.
+- ASan with Python on the Mac: build with LOBSIM_SANITIZE and LOBSIM_BUILD_PYTHON, then run the framework's own binary (`Python.app/Contents/MacOS/Python`, not the
+  venv's) with `DYLD_INSERT_LIBRARIES` set to `libclang_rt.asan_osx_dynamic.dylib`, `PYTHONMALLOC=malloc`, and the venv's site-packages in `PYTHONPATH`.
 - clang-format and clang-tidy aren't installed; use a Python venv in a temporary folder. clang-tidy needs
   `-p build/release --extra-arg=-isysroot --extra-arg=$(xcrun --show-sdk-path)`.
 - The project path contains spaces and a curly apostrophe. Quote it.

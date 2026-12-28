@@ -15,14 +15,15 @@ const prerequisite = (n, title) => ({
   input: `docs/sources/prerequisites/M${n}.md`, output: `docs/prerequisites/M${n}.pdf`, title: `Before Milestone ${n}`, subtitle: title,
 });
 const DOCUMENTS = [
-  { input: 'docs/EXPLANATION.md', output: 'EXPLANATION.pdf', title: 'Market Replay Engine: Learning Notes', subtitle: 'Milestones 0 to 4' },
-  { input: 'docs/INTERVIEW_PREP.md', output: 'INTERVIEW_PREP.pdf', title: 'Interview Prep', subtitle: 'Milestones 0 to 4' },
+  { input: 'docs/EXPLANATION.md', output: 'EXPLANATION.pdf', title: 'Market Replay Engine: Learning Notes', subtitle: 'Milestones 0 to 5' },
+  { input: 'docs/INTERVIEW_PREP.md', output: 'INTERVIEW_PREP.pdf', title: 'Interview Prep', subtitle: 'Milestones 0 to 5' },
   prerequisite(0, 'C++ and its tools, from zero'),
   prerequisite(1, 'ITCH, bytes and fast parsing, from zero'),
   prerequisite(2, 'Markets and order books, from zero'),
   prerequisite(3, 'Making C++ fast, and proving it, from zero'),
   prerequisite(4, 'Simulating a market honestly, from zero'),
   prerequisite(5, 'Python on top of C++, and judging a strategy, from zero'),
+  prerequisite(6, 'Market making, from zero'),
 ];
 
 const STYLE = `
