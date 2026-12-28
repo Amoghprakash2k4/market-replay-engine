@@ -11,7 +11,7 @@ must be able to defend every line in an interview.
 ## Status (2026-12-28)
 - **M0 to M5 done.** 147 C++ tests pass in release and under ASan + UBSan, and 45 Python tests. Numbers are in [RESULTS.md](RESULTS.md).
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
-- M4 and M5 aren't committed until the owner asks. RESULTS.md and MILESTONES.md say "pending" or "not committed yet" where their hashes belong.
+- M4 is commit `b21f8ae`, M5 is `d285154`. Both are pushed. For a new milestone, write "pending" where its hash belongs until it is committed.
 - **Next: M6, market maker, naive vs realistic.** Not started.
 - M1 to M3 pass in Linux CI since `355c200`.
 

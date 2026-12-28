@@ -107,7 +107,7 @@ Google Benchmark, median of 5: `make bench`.
 
 ## Python (Milestone 5)
 
-Measured 2026-12-28. Commit: pending.
+Measured 2026-12-28. Commit: `d285154`.
 
 ### Speed of a Python strategy: AAPL, 1,519,364 events
 

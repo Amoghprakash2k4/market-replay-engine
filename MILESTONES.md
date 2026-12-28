@@ -9,7 +9,7 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M2 | Order book and validation | ✅ 2026-12-26 | `861cd35` |
 | M3 | Performance engineering | ✅ 2026-12-27 | `07bf6a2` |
 | M4 | Backtester with queue-aware fills | ✅ 2026-12-27 | `b21f8ae` |
-| M5 | Python bindings and metrics | ✅ 2026-12-28 | not committed yet |
+| M5 | Python bindings and metrics | ✅ 2026-12-28 | `d285154` |
 | **M6** | **Market maker: naive vs realistic fills** | **next** | |
 | M7 | ML signal from order book features | planned | |
 | M8 | Spring AI research assistant | planned | |
