@@ -45,7 +45,7 @@ def _dashboard(result: Result, mids: pd.DataFrame, title: str) -> Figure:
     hours = result.pnl["time_ns"].to_numpy() / (3600 * SECOND)
 
     net = result.pnl["profit"].to_numpy() / PRICE_SCALE
-    _style(profit, "Profit after fees, dollars")
+    style(profit, "Profit after fees, dollars")
     profit.plot(hours, net, color=BLUE, linewidth=2)
     profit.annotate(
         f"{_dollars(net[-1])}", (hours[-1], net[-1]), xytext=(6, 0),
@@ -54,7 +54,7 @@ def _dashboard(result: Result, mids: pd.DataFrame, title: str) -> Figure:
 
     # Averages, because a position that comes and goes in seconds would fill the picture.
     average = metrics.inventory_by_minute(result.fills, *metrics.session(result))
-    _style(held, "Shares held, average of each minute")
+    style(held, "Shares held, average of each minute")
     held.step(average.index / (3600 * SECOND), average, where="post", color=BLUE, linewidth=2)
     if average.abs().max() < 1:  # Don't blow up almost nothing to full height.
         held.set_ylim(-1, 1)
@@ -64,7 +64,7 @@ def _dashboard(result: Result, mids: pd.DataFrame, title: str) -> Figure:
         axes.set_xticks(ticks, [f"{hour}:00" for hour in ticks])
 
     curve = metrics.mark_outs(result.fills, mids, metrics.session(result)[1], CURVE_NS)
-    _style(moves, "Mark-out: cents per share the mid price moved in our favour after a fill")
+    style(moves, "Mark-out: cents per share the mid price moved in our favour after a fill")
     for name, color in (("maker", BLUE), ("taker", ORANGE)):
         if curve[name].notna().any():
             moves.plot(
@@ -78,7 +78,7 @@ def _dashboard(result: Result, mids: pd.DataFrame, title: str) -> Figure:
     return figure
 
 
-def _style(axes: Axes, title: str) -> None:
+def style(axes: Axes, title: str) -> None:
     axes.set_title(title, loc="left", color=TEXT, fontsize=11)
     axes.axhline(0, color=QUIET, linewidth=1)
     axes.grid(axis="y", color=GRID, linewidth=1)

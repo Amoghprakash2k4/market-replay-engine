@@ -19,6 +19,9 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | D11 | A test that looking ahead "must fail" | The strategy has nothing to look at; tests show that changing the future doesn't change the past | Stronger than catching one cheat |
 | D12 | Depth arrays as zero-copy views | Views of a 10-level copy | The book is a tree; NumPy needs numbers side by side |
 | D13 | The date file and symbol are part of the config | They make a `Day`, loaded once for many runs | Loading takes several seconds |
+| D14 | k and a session-long volatility as model inputs | Both measured over the last five minutes | One rule for every stock, nothing to tune |
+| D15 | Parallel processes for the grid | Threads | C++ strategies don't need the GIL |
+| D16 | `research/FINDINGS.md` | `python/research/FINDINGS.md` | It sits beside the code that produces it |
 
 ## Known limits
 
@@ -40,6 +43,8 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | L14 | Mark-outs use NASDAQ's mid price, ignore fees, and skip fills too close to the end of the day | Good for comparing runs, not an exact account of profit |
 | L15 | The Sharpe error assumes that minutes are independent | The true error may be larger |
 | L16 | The Python module is tested under ASan by hand on the Mac, not in CI | A memory error on Linux only could be missed |
+| L17 | The error of a difference assumes independent minutes, and covers this day only | It says nothing about other days |
+| L18 | The market makers use one exchange, no signals and typical fees | The experiment measures the backtest's error, not whether market making pays |
 
 ## Shortcuts in the code
 

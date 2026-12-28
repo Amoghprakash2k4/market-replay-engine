@@ -105,6 +105,30 @@ Google Benchmark, median of 5: `make bench`.
 - Runs differ by 10 to 20%, so smaller differences are called noise.
 - The first 256 MB, up to just after the open, counts as warm-up for the allocation figure.
 
+## Market maker experiment (Milestone 6)
+
+Measured 2026-12-28. Commit: pending. `python -m research.experiment FILE OUTPUT`: 80 runs, repeatable to the cent. Settings and discussion: [FINDINGS.md](python/research/FINDINGS.md). All runs: [runs.csv](python/research/results/runs.csv).
+
+Profit after fees, in dollars. The error is one standard error of the difference, from its 1-minute changes, assuming independent minutes.
+
+| Stock | Strategy | Delay | Naive | Queue-aware | Naive minus queue-aware |
+| --- | --- | --- | --- | --- | --- |
+| AAPL | best price | 0 | -12,777.50 | -2,744.82 | -10,032.68 ± 1,219 |
+| AAPL | model | 0 | -2,025.20 | -847.48 | -1,177.72 ± 216 |
+| MSFT | best price | 0 | +267.80 | -700.42 | +968.22 ± 343 |
+| MSFT | model | 0 | +485.40 | -231.81 | +717.21 ± 138 |
+| MSFT | model | 10 us | +279.00 | -395.95 | +674.95 ± 139 |
+| INTC | best price | 0 | +439.30 | -241.03 | +680.33 ± 183 |
+| INTC | model | 0 | +605.50 | -38.23 | +643.73 ± 102 |
+| INTC | model | 10 us | +253.00 | -279.56 | +532.57 ± 82 |
+| INTC | model | 200 us | -550.20 | -611.46 | +61.26 ± 63 |
+| BAC | model | 0 | +45.50 | +6.84 | +38.66 ± 44 |
+| SIRI | model | 0 | +6.70 | -3.52 | +10.22 ± 19 |
+
+Per share, naive looks better in 40 of 40 pairs. So do its mark-outs at once, after 10 ms and after 1 s. AAPL's totals go the other way because the naive model trades 5 times as many shares, each at a loss.
+
+With other settings at 10 us (gamma four times smaller or larger, moving at 1 or 2 cents): queue-aware loses in 30 of 30, naive overstates in 24 of 24 outside AAPL.
+
 ## Python (Milestone 5)
 
 Measured 2026-12-28. Commit: `d285154`.

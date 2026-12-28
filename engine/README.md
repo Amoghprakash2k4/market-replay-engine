@@ -22,7 +22,7 @@ here: `#include "common/price.hpp"`.
   - `exchange`: the real book, our orders beside it, and the rules for filling them
   - `queue_position`: how many shares are ahead of one of our orders
   - `strategy.hpp`: the interface a strategy implements, and all it may see or do
-  - `strategies`: three simple strategies for testing
+  - `strategies`: three simple strategies for testing. `market_maker`: the two in the experiment
   - `market_event`: one stock's day, loaded into memory. `results`: CSV files
 
 Prices are integers in units of 1/10000 dollar. Floating point is not used for

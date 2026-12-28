@@ -12,6 +12,7 @@ from itch_file import CLOSE, OPEN, ItchFile, random_day
 from lobsim import SECOND, Config, Side, Strategy
 from strategies.follow_bid import FollowBid
 from strategies.join_best_bid import JoinBestBid
+from strategies.market_maker import AvellanedaStoikov, QuoteBest
 
 
 @pytest.fixture(scope="session")
@@ -39,6 +40,12 @@ LATE = dict(data_latency_ns=7_000_000, order_latency_ns=30_000_000, response_lat
     [
         (JoinBestBid, lobsim.CppJoinBestBid, (OPEN, CLOSE, 60 * SECOND, 55 * SECOND, 100)),
         (FollowBid, lobsim.CppFollowBid, (OPEN, CLOSE - 60 * SECOND, 100)),
+        (QuoteBest, lobsim.CppQuoteBest, (OPEN, CLOSE - 60 * SECOND)),
+        (
+            AvellanedaStoikov,
+            lobsim.CppAvellanedaStoikov,
+            (OPEN + 300 * SECOND, CLOSE - 60 * SECOND, 1e-4),
+        ),
     ],
 )
 def test_python_and_cpp_strategies_agree(

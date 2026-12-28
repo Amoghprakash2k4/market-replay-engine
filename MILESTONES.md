@@ -10,8 +10,8 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M3 | Performance engineering | ✅ 2026-12-27 | `07bf6a2` |
 | M4 | Backtester with queue-aware fills | ✅ 2026-12-27 | `b21f8ae` |
 | M5 | Python bindings and metrics | ✅ 2026-12-28 | `d285154` |
-| **M6** | **Market maker: naive vs realistic fills** | **next** | |
-| M7 | ML signal from order book features | planned | |
+| M6 | Market maker: naive vs realistic fills | ✅ 2026-12-28 | not committed yet |
+| **M7** | **ML signal from order book features** | **next** | |
 | M8 | Spring AI research assistant | planned | |
 | M9 | README, reproducibility, interview prep | planned | |
 
@@ -98,8 +98,17 @@ on Ubuntu, and the Python tests also under ASan on the Mac.
 
 **Planted bugs:** 27. One got through (state left over from an earlier run) and one didn't compile. Both now have tests, and all are caught.
 
-## M6: Market maker, naive vs realistic
+## M6: Market maker, naive vs realistic ✅
+
 **Done when:** `FINDINGS.md` states the P&L gap with numbers, a clear explanation and charts. No tuning to look profitable.
+
+**Result:** on MSFT and INTC, short delays give a profit with naive fills and a loss with the real queue: +$485 against -$232, and +$606 against -$38. Per share, naive looks better in 40 of 40 pairs. [FINDINGS](python/research/FINDINGS.md).
+
+**Didn't fit at first:** on AAPL, naive loses more in total. It trades 5 times as many shares, each at a slightly smaller loss.
+
+**Decided first:** all settings were fixed, with reasons, before any profit was calculated. Other settings were tried only to see whether the conclusion holds. It does.
+
+**Planted bugs:** 22. Four got through and needed new tests. All are caught now. 157 C++ and 65 Python tests.
 
 ## M7: ML signal
 **Done when:** out-of-sample results for 3 models, P&L with and without the signal, and an explanation of what leakage would look like.

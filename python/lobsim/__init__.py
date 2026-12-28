@@ -20,8 +20,10 @@ from ._core import (
     BookView,
     CancelRule,
     Config,
+    CppAvellanedaStoikov,
     CppFollowBid,
     CppJoinBestBid,
+    CppQuoteBest,
     Day,
     Fill,
     FillModel,
@@ -37,7 +39,8 @@ from ._core import (
 
 __all__ = [
     "PRICE_SCALE", "SECOND", "MILLISECOND", "MICROSECOND", "Ack", "AckType", "BookView",
-    "CancelRule", "Config", "CppFollowBid", "CppJoinBestBid", "Day", "Fill", "FillModel",
+    "CancelRule", "Config", "CppAvellanedaStoikov", "CppFollowBid", "CppJoinBestBid",
+    "CppQuoteBest", "Day", "Fill", "FillModel",
     "FillReason", "Liquidity", "MarketTrade", "OpenOrder", "OrderGateway", "OrderStatus",
     "Result", "Side", "Strategy", "at", "mid_prices", "price", "run",
 ]  # fmt: skip

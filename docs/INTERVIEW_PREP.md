@@ -3,8 +3,8 @@
 Likely questions about this project, with answers written the way you'd say them. Say the **bold sentence** first; add the
 rest if they dig.
 
-**Status: Milestones 0 to 5.** Only claim what's built. The parser, order book, validation, the fast book, the backtester and the Python layer exist. The market maker, ML and
-assistant don't yet. Sections for them are added as they're finished.
+**Status: Milestones 0 to 6.** Only claim what's built. The parser, order book, validation, the fast book, the backtester, the Python layer and the market maker experiment exist. ML and
+the assistant don't yet. Sections for them are added as they're finished.
 
 ---
 
@@ -23,8 +23,8 @@ assistant don't yet. Sections for them are added as they're finished.
 > didn't help.
 >
 > The point is realistic backtests. Many assume an order fills when the price touches it. With the full book I know who
-> was ahead in the queue. For a simple bid, that assumption fills 1.15 times too many orders on Apple and 13 times too many on
-> Sirius, where the queue is long. And the honest fills are worse ones, because you fill most easily when the price moves against you.
+> was ahead in the queue. I ran one market maker both ways on the same day: on Intel, the simple assumption shows a $606 profit, and the
+> real queue a $38 loss. The queue takes away the good fills and leaves the bad ones.
 
 ## "Why did you build it?"
 **To learn where backtests lie.** I come from backend work in Java, and I wanted something where both correctness and speed are
@@ -48,6 +48,9 @@ measurable, on real data.
 | AAPL bid mark-out at once, naive / queue-aware | +0.47 / −0.39 cents |
 | `follow` on AAPL, 0 / 50 µs / 1 ms delay | −$3,380 / −$5,184 / −$10,051 |
 | One call from C++ into Python | About 0.9 µs |
+| Market maker, INTC, naive / queue-aware | +$606 / −$38, gap 644 ± 102 |
+| The same for MSFT | +$485 / −$232, gap 717 ± 138 |
+| Pairs where naive looks better per share | 40 of 40 |
 | Machine | Apple M3 Pro, 18 GB |
 
 ---
@@ -233,6 +236,34 @@ order arrives that would have matched it.
 
 ---
 
+# The market maker experiment
+
+## "What did you find?"
+**With naive fills, a market maker on Intel and Microsoft makes money. With the real queue, it loses.** Per share, naive looked better in all 40 comparisons.
+
+## "Explain Avellaneda-Stoikov."
+**It quotes around a price that leans away from its inventory.** The more it holds, the wilder the price and the more time left, the further it leans. The spread widens with risk, too. It assumes fills depend only on distance from the mid, and ignores the queue.
+
+## "Does naive always overstate?"
+**Per share, yes, in my data. In total, no.** On Apple the naive run lost $12,778 against $2,745, because it traded five times as many shares, each at a loss.
+
+## "Isn't one day too little?"
+**For claiming a profit, yes. For this comparison it's better than it sounds.** Both runs see the same market, so I subtract them minute by minute, and the market's noise mostly cancels. The Intel gap is six standard errors. It still holds only for that day, and on Bank of America and Sirius the gap was too small to call.
+
+## "How did you choose the parameters?"
+**Before I saw any profit, with a reason for each.** Afterwards I tried others only to check that the conclusion holds. It did, 24 of 24 outside Apple.
+
+## "Queue position or latency: which matters more?"
+**About the same size.** On Intel and Microsoft the fill model is worth $480 to $950, and going from 0 to 200 µs $270 to $780.
+
+## "Why does your strategy lose money?"
+**It's a textbook model with no signal, one exchange and ordinary fees.** I didn't tune it, because the question was how wrong the backtest is, not how to look profitable.
+
+## "How do you keep the position limit with delays?"
+**Never two orders on one side.** A new quote waits until the exchange confirms that the old one is gone.
+
+---
+
 # Behavioural
 
 ## "Did you use AI tools?"
@@ -242,7 +273,7 @@ order arrives that would have matched it.
 **Look at the real data before writing the checks.** I'd have found out about halts and displayed prices before they looked like bugs.
 
 ## "What's missing?"
-**A real strategy.** So far only simple test strategies have run; a market maker comes next. And it's one day of data from one exchange. I'd want a busy day as well.
+**More days.** It's one quiet day from one exchange. I'd want a busy day as well, and a signal, which is the next milestone.
 
 ---
 

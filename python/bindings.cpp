@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "backtest/market_event.hpp"
+#include "backtest/market_maker.hpp"
 #include "backtest/simulator.hpp"
 #include "backtest/strategies.hpp"
 #include "itch/mapped_file.hpp"
@@ -402,6 +403,35 @@ void bind_engine(py::module_& m) {
                  return std::make_unique<FollowBid>(Timestamp{start}, Timestamp{end}, qty);
              }),
              py::arg("start"), py::arg("end"), py::arg("qty"));
+
+    const auto settings = [](std::uint64_t start, std::uint64_t end, Qty qty, I64 max_position,
+                             I64 requote_ticks) {
+        return MakerSettings{.start = Timestamp{start},
+                             .end = Timestamp{end},
+                             .qty = qty,
+                             .max_position = max_position,
+                             .requote_ticks = requote_ticks};
+    };
+    constexpr MakerSettings kDefaults{};
+    py::class_<QuoteBest, Strategy, py::smart_holder>(m, "CppQuoteBest")
+        .def(py::init([settings](std::uint64_t start, std::uint64_t end, Qty qty, I64 max_position,
+                                 I64 requote_ticks) {
+                 return std::make_unique<QuoteBest>(
+                     settings(start, end, qty, max_position, requote_ticks));
+             }),
+             py::arg("start"), py::arg("end"), py::arg("qty") = kDefaults.qty,
+             py::arg("max_position") = kDefaults.max_position,
+             py::arg("requote_ticks") = kDefaults.requote_ticks);
+    py::class_<AvellanedaStoikov, Strategy, py::smart_holder>(m, "CppAvellanedaStoikov")
+        .def(py::init([settings](std::uint64_t start, std::uint64_t end, double gamma, I64 window,
+                                 Qty qty, I64 max_position, I64 requote_ticks) {
+                 return std::make_unique<AvellanedaStoikov>(
+                     settings(start, end, qty, max_position, requote_ticks), gamma,
+                     std::chrono::seconds{window});
+             }),
+             py::arg("start"), py::arg("end"), py::arg("gamma"), py::arg("window") = 300,
+             py::arg("qty") = kDefaults.qty, py::arg("max_position") = kDefaults.max_position,
+             py::arg("requote_ticks") = kDefaults.requote_ticks);
 
     py::class_<Config>(m, "Config")
         .def(py::init([](FillModel fill_model, CancelRule cancel_rule, I64 data_latency_ns,

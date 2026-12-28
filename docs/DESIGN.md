@@ -157,8 +157,35 @@ trading resumed at most 100 ms ago.
 ### Metrics are separate small functions of tables
 **Why.** Each can be tested on an example worked by hand. The report only formats.
 
+## M6
+
+### One class moves the orders, another chooses the prices
+**Why.** Handling cancels and delays is the risky part and is the same for every market maker.
+
+### A new quote waits until the old one is gone
+**Rejected.** Sending both at once: faster, but both can fill, so the position limit would no longer be certain.
+
+### The usual spread replaces the paper's k
+**Decision.** `1 / k` is the average half-spread of the last five minutes.
+**Why.** Otherwise k has to be guessed for each stock, and that's a hidden way to tune.
+
+### Quotes round to the nearest cent
+**Rejected.** Bids down, offers up: in a stock with a 1-cent spread that is always one cent behind.
+
+### Floating point in the model only
+**Decision.** The formula uses `double`; prices, positions and the sums behind volatility stay whole numbers. The file is compiled without fused multiply-add, so that C++ and Python agree exactly.
+
+### Threads, not processes, for the experiment
+**Why.** The strategies are C++ and don't need the GIL, and threads share one copy of each day.
+
+### The error of a gap comes from paired minutes
+**Why.** Both runs see the same market. Comparing them minute by minute removes most of its noise.
+
+### Taken shares are still not used up
+**Why.** At 10 µs, about 3% or less of the volume on the liquid stocks is taken rather than made. At 200 µs it reaches 15%, so those results are slightly too kind.
+
 ## Open, to decide later
 
 | When | Question | Leaning towards |
 |---|---|---|
-| M6 | Should our market orders use up the shares they take? | Only if a strategy trades often enough for it to matter |
+| M7 | How should a signal reach the strategy: worked out in C++, or passed in from Python? | In C++, so that its delay is simulated too |

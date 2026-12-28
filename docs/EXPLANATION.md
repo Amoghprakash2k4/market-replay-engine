@@ -30,7 +30,8 @@ flowchart TB
     BB --> OB["Order book: price levels, each with a queue (M2, made fast in M3)"]
     PAR --> BT["Backtester: queue position and latency (M4)"]
     BT --> PY["Python: strategies and reports (M5)"]
-    PY -.-> ML["Market maker, ML signal (M6, M7)"]
+    PY --> MM["Market maker experiment (M6)"]
+    MM -.-> ML["ML signal (M7)"]
     ML -.-> AI["Spring AI assistant (M8)"]
 ```
 
@@ -44,7 +45,8 @@ Solid arrows are built; dotted ones are planned.
 | M3 Performance | How fast can it go, and what made the difference? | Done |
 | M4 Backtester | Would my order really have filled? | Done |
 | M5 Python | Can I write a strategy in Python, and judge it fairly? | Done |
-| M6 to M8 | Market maker experiment, ML signal, assistant | Planned |
+| M6 Market maker | How much does a naive backtest overstate? | Done |
+| M7 and M8 | ML signal, assistant | Planned |
 
 **The layering rule.** Each layer knows only the one below it. The parser has never heard of an order book; the order
 book has never heard of ITCH. `BookBuilder` is the only piece that knows both. That is why the book can be tested with
@@ -1217,6 +1219,197 @@ One day can't show that. The error is about ±16 whatever the strategy. They'd n
 
 ---
 
+# M6: The market maker experiment
+
+**Status:** done (2026-12-28). The project's main question has an answer. 157 C++ and 65 Python tests.
+
+## 0. Words you need first
+
+| Term | Meaning |
+|---|---|
+| **market maker** | Quotes a bid and an offer all the time, hoping to earn the spread |
+| **quote** | One of those two orders |
+| **inventory** | What it holds. A risk, not a goal |
+| **skew / lean** | Moving both quotes to get rid of inventory |
+| **reservation price** | The price it would really like to trade around |
+| **baseline** | A simple strategy that shows whether the clever one adds anything |
+| **standard error** | How far a measured number could be off by luck |
+
+The [M6 prerequisites](prerequisites) explain each from zero.
+
+## 1. The result
+
+Avellaneda-Stoikov on 30 December 2019, without delay:
+
+| | Naive fills | Queue-aware fills | Overstated by |
+|---|---|---|---|
+| MSFT | **+$485** | **−$232** | $717 ± 138 |
+| INTC | **+$606** | **−$38** | $644 ± 102 |
+
+**The same strategy, the same day, the same market. Only the rule for fills differs, and a profit becomes a loss.** The full write-up is [FINDINGS.md](../python/research/FINDINGS.md).
+
+![Profit by fill model](images/maker_profit.png)
+
+## 2. The parts
+
+```mermaid
+flowchart TB
+    MM["MarketMaker: sends, moves and cancels two quotes, keeps the limit, ends flat"]
+    MM --> QB["QuoteBest: at the best bid and offer"]
+    MM --> AS["AvellanedaStoikov: measures volatility, asks model_quotes()"]
+    QB --> EX["experiment.py: 80 runs"]
+    AS --> EX
+    EX --> T["Tables: runs, overstatement, robustness"]
+    EX --> C["Two charts"]
+```
+
+| File | Job |
+|---|---|
+| `engine/backtest/market_maker` | Both strategies in C++, used for the experiment |
+| `python/strategies/market_maker.py` | The same in Python. Results are identical |
+| `python/research/experiment.py` | The grid, the differences and the charts |
+| `python/research/results/` | Every number, as CSV |
+
+**One class handles the orders, another decides the prices.** Sending and cancelling with delays is the tricky part, and it's the same for both strategies. So it's written and tested once.
+
+## 3. Moving a quote, carefully
+
+Each side is one of three things: nothing, working, or being cancelled. The rules:
+
+1. Nothing there, and a price is wanted: send it.
+2. Working, and the wanted price is a cent or more away: cancel. **Don't send the new one yet.**
+3. Told that it's gone: now rule 1 applies again.
+
+Why wait? The old order can still fill while the cancel is on its way. With both out, we could buy twice and break the limit. With this rule, 500 shares is a hard limit at any delay. A test checks that on 20 random markets.
+
+At 15:55 it cancels both quotes, waits until both are gone, and only then sells what it holds.
+
+## 4. The formula, on real numbers
+
+```
+r = mid − q × γ × σ² × (T − t)
+half-spread = γ × σ² × (T − t) / 2 + ln(1 + γ × h) / γ
+```
+
+`q` is in lots of 100 shares, `σ²` in cents² per second, `T − t` in seconds. All are measured or known at that moment.
+
+**What's `h`?** The paper has `1 / k`, where k says how quickly fills dry up further out. We'd have to guess k for each stock. Instead `h` is the stock's usual half-spread over the last five minutes. With no risk, the quotes then sit at the usual spread, on any stock.
+
+**Choosing γ without peeking.** The rule was: at midday, one lot should move AAPL's quotes by about a cent. AAPL's σ² is then about 2, with some 14,000 seconds left. So γ = 1 / (2 × 14,000) ≈ 0.00004. This was fixed **before** any profit was calculated.
+
+**It behaves very differently per stock.** σ² at midday is about 2 for AAPL, 0.05 for INTC and almost 0 for SIRI. Early in the day, AAPL's quotes are several cents wide and rarely fill. On SIRI, the model hardly leans at all.
+
+## 5. A rounding trap
+
+The first plan was to round bids down and offers up. For a stock with a 1-cent spread that's a disaster:
+
+```
+best bid 35.53, best offer 35.54      mid 35.535
+model bid = 35.535 − 0.005 − a tiny bit for risk = 35.5299
+rounded down: 35.52      one cent behind everyone, all day
+nearest:      35.53      at the best bid
+```
+
+So it rounds to the nearest cent, and a tie goes away from the mid.
+
+## 6. Why the naive model is too kind
+
+![Mark-outs](images/maker_mark_outs.png)
+
+The blue line starts lower and stays lower, in all ten panels. The queue explains it:
+
+- **Price about to rise:** few people sell at our bid. Those shares go to the front of the queue. Naive gives them to us.
+- **Price about to fall:** the whole level trades. We fill, in both models.
+
+**The queue takes away good fills and leaves the bad ones.**
+
+## 7. The result that didn't fit
+
+On AAPL, the naive model loses *more*: −$12,778 against −$2,745. Doesn't that contradict everything?
+
+No. It trades five times as many shares, and loses on each. Per share it's still the kinder one: −0.55 cents against −0.60. So the careful statement is: **naive fills overstate the profit per share, in 40 of 40 pairs. Whether the total is too high depends on
+whether the extra trades win or lose.**
+
+If you say only "naive backtests overstate profit", a good interviewer will ask about a strategy that loses. Now you have the answer, with numbers.
+
+## 8. Is it luck?
+
+The M5 chapter said that one day can't prove a profit. How can one day show this gap?
+
+Because the two runs share the market. If INTC jumps at 11:20, both feel it. Subtract one from the other, minute by minute, and most of that noise is gone. What remains is the effect of the fill rule, and how much it varies gives the error: 644 ± 102.
+
+It's like testing two tyres on the same car, on the same road, in the same rain. But it's still **one road**. The gap is certain for this day, not for every day.
+
+BAC and SIRI: at most 1.4 errors. The direction fits, the evidence is weak, and the write-up says so.
+
+## 9. Queue or delay?
+
+On MSFT and INTC, switching the fill model costs $482 to $952. Going from 0 to 200 µs costs $269 to $779. Roughly equal.
+
+Late quotes also change character: at 200 µs, up to 15% of INTC's volume comes from quotes that arrive after the price has moved, trade at once, and pay the spread instead of earning it.
+
+## 10. How it's tested
+
+- **The formula** against the lesson's example, worked by hand.
+- **Promises on random markets, at three delays:** never past the limit, no quote before the start, flat at the end.
+- **Python and C++ give identical results**, though the formula uses floating point. That needs one compiler setting: normally the compiler may join a multiplication and an addition into one step that rounds once instead of twice. Tiny, but enough to move a quote by a cent.
+- **The experiment's own code:** each gap must subtract the right two runs.
+- **22 planted bugs.** Four got through at first. For example, nothing noticed when the crossing guard was removed or when the model remembered yesterday's volatility. All have tests now.
+
+**My made-up markets were wrong three times.** They left the book empty at whole seconds, or crossed for an instant. The strategies behaved oddly but correctly. Each time the trace of orders showed why, and the market was fixed, not the check.
+
+## 11. What it doesn't show
+
+- **One quiet day.** Certain for that day only.
+- **No reaction to our orders,** and we don't use up shares.
+- **Not that market making loses money.** Real makers have signals, several exchanges and better fees. It shows how wrong a *backtest* can be.
+
+## 12. Study questions (with answers)
+
+**Q1. Why wait for the cancel to be confirmed before sending the new quote?**
+<details><summary>Answer</summary>
+
+The old one can still fill. With both in the market, we could buy twice and break the position limit.
+</details>
+
+**Q2. You're long 3 lots. Which way do both quotes move, and why both?**
+<details><summary>Answer</summary>
+
+Down. The lower offer sells sooner, the lower bid buys later. Both reduce the inventory.
+</details>
+
+**Q3. Why was γ chosen before looking at the profits?**
+<details><summary>Answer</summary>
+
+The best of many settings on one day is mostly luck. A setting with a stated reason, fixed beforehand, can't be fitted to the result.
+</details>
+
+**Q4. The naive model loses more on AAPL. Does it still overstate?**
+<details><summary>Answer</summary>
+
+Per share, yes. The total is lower because it makes five times as many losing trades.
+</details>
+
+**Q5. One day can't prove a profit, but it can show this gap. Why?**
+<details><summary>Answer</summary>
+
+Both runs see the same market, so its ups and downs cancel in the difference. What's left varies much less.
+</details>
+
+**Q6. Which fills does the queue take away?**
+<details><summary>Answer</summary>
+
+The good ones. When the price is about to turn our way, few shares trade, and those ahead get them.
+</details>
+
+**Q7. So is market making unprofitable?**
+<details><summary>Answer</summary>
+
+This doesn't show that. Two simple makers lost on one day, at one exchange, with typical fees and no signals.
+</details>
+
+---
+
 # Glossary
 
 | Term | Meaning |
@@ -1240,9 +1433,12 @@ One day can't show that. The error is about ±16 whatever the strategy. They'd n
 | **mark-out** | How far the mid moved in our favour some time after a fill |
 | **market maker** | A trader who quotes both sides and hopes to earn the spread |
 | **pool** | A block of memory handed out in equal slots, avoiding the heap |
+| **quote** | A bid or offer that a market maker keeps in the market |
 | **RAII** | Tying a resource to an object's lifetime, so the destructor always releases it |
 | **reference book** | The slow, simple implementation used as the referee in tests |
+| **reservation price** | The price a market maker would like to trade around, given what it holds |
 | **Sharpe ratio** | Average profit divided by its wobble, per year |
+| **standard error** | How far a measured number could be off by luck |
 | **stock locate** | A stock's number for the day |
 | **template** | Code the compiler generates per type; Java generics share one copy instead |
 | **trampoline** | A C++ class that passes virtual calls on to Python |

@@ -9,14 +9,15 @@ with queue-aware fills and latency. A portfolio project for quant developer role
 must be able to defend every line in an interview.
 
 ## Status (2026-12-28)
-- **M0 to M5 done.** 147 C++ tests pass in release and under ASan + UBSan, and 45 Python tests. Numbers are in [RESULTS.md](RESULTS.md).
+- **M0 to M6 done.** 157 C++ tests pass in release and under ASan + UBSan, and 65 Python tests. Numbers are in [RESULTS.md](RESULTS.md).
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
 - M4 is commit `b21f8ae`, M5 is `d285154`. Both are pushed. For a new milestone, write "pending" where its hash belongs until it is committed.
-- **Next: M6, market maker, naive vs realistic.** Not started.
+- M6 isn't committed until the owner asks.
+- **Next: M7, ML signal.** Not started.
 - M1 to M3 pass in Linux CI since `355c200`.
 
-## Before starting M6
-1. Have the owner read [docs/prerequisites/M6.pdf](docs/prerequisites/M6.pdf).
+## Before starting M7
+1. Have the owner read [docs/prerequisites/M7.pdf](docs/prerequisites/M7.pdf).
 
 ## How the owner wants to work
 - Backend engineer: strong in Java and Spring Boot, basic to intermediate C++, new to trading. Explain each C++ performance idea
@@ -45,7 +46,7 @@ must be able to defend every line in an interview.
 | `MILESTONES.md` | Status and checklists |
 | `RESULTS.md` | Every measured number, with commit |
 | `docs/EXPLANATION.md` | The owner's learning notes, one chapter per milestone |
-| `docs/prerequisites/M0..M6.pdf` | What to learn before each milestone, PDFs only; sources in `docs/sources/prerequisites/` |
+| `docs/prerequisites/M0..M7.pdf` | What to learn before each milestone, PDFs only; sources in `docs/sources/prerequisites/` |
 | `docs/INTERVIEW_PREP.md` | Questions and answers |
 | `docs/DESIGN.md`, `docs/DEVIATIONS.md` | Decisions; departures from the plan and limits |
 | `docs/PROJECT_BRIEF.md` | The original plan |
@@ -59,7 +60,7 @@ engine/itch/     MappedFile -> Parser (template) -> handler callbacks; decode.hp
 engine/book/     FastOrderBook = PriceLadder + Pool + OrderIndex, sharing BookStorage; OrderBook (simple referee);
                  MapBooks / FastBooks (one book per stock); BookBuilder (all checks, BuildStats)
 engine/backtest/ run_backtest = Simulation (clock, delays) -> Exchange (fill rules) -> QueuePosition; Strategy + OrderGateway; one stock
-python/          bindings.cpp (trampoline) -> lobsim/ (run, tables) -> research/ (metrics, report, backtest, speed); strategies/ has twins of C++ ones
+python/          bindings.cpp (trampoline) -> lobsim/ (run, tables) -> research/ (metrics, report, backtest, speed, experiment, FINDINGS.md, results/); strategies/ has twins of C++ ones
 tools/           itch_stats, replay, book_bench, backtest
 tests/           mirrors engine/; allocation_test.cpp is its own program (it replaces operator new); python/ is pytest, itch_file.py writes made-up ITCH files; tests/book/reference_book.hpp is the slow referee
 bench/           price and full-day parse benchmarks
@@ -91,6 +92,8 @@ make docs      rebuild the PDFs (Node 22+, Chrome, internet)
   the presets in an ubuntu:24.04 Docker container with `ASAN_OPTIONS=detect_stack_use_after_return=0`.
 - Time in a backtest only moves in `Simulation::advance`, which records P&L that is due first.
 - What a strategy sees must be delayed too: `open_orders` and `shares_ahead` go through `receive_queue_news`, never straight from `Exchange`.
+- `market_maker.cpp` and `strategies/market_maker.py` must stay identical, including the order of floating-point operations.
+- The experiment's settings were fixed before seeing profits. Never tune them.
 - `pybind11_add_module` needs NO_EXTRAS: its strip step breaks on the parentheses in this path.
 - ASan with Python on the Mac: build with LOBSIM_SANITIZE and LOBSIM_BUILD_PYTHON, then run the framework's own binary (`Python.app/Contents/MacOS/Python`, not the
   venv's) with `DYLD_INSERT_LIBRARIES` set to `libclang_rt.asan_osx_dynamic.dylib`, `PYTHONMALLOC=malloc`, and the venv's site-packages in `PYTHONPATH`.
