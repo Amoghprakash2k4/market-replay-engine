@@ -107,7 +107,7 @@ Google Benchmark, median of 5: `make bench`.
 
 ## Market maker experiment (Milestone 6)
 
-Measured 2026-12-28. Commit: pending. `python -m research.experiment FILE OUTPUT`: 80 runs, repeatable to the cent. Settings and discussion: [FINDINGS.md](python/research/FINDINGS.md). All runs: [runs.csv](python/research/results/runs.csv).
+Measured 2026-12-28. Commit: `acfd25e`. `python -m research.experiment FILE OUTPUT`: 80 runs, repeatable to the cent. Settings and discussion: [FINDINGS.md](python/research/FINDINGS.md). All runs: [runs.csv](python/research/results/runs.csv).
 
 Profit after fees, in dollars. The error is one standard error of the difference, from its 1-minute changes, assuming independent minutes.
 
