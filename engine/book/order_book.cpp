@@ -122,6 +122,14 @@ std::uint64_t OrderBook::qty_at(Side side, Price price) const {
     return level == levels(side).end() ? 0 : level->second.qty;
 }
 
+std::vector<Order> OrderBook::queue(Side side, Price price) const {
+    const auto level = levels(side).find(price);
+    if (level == levels(side).end()) {
+        return {};
+    }
+    return {level->second.queue.begin(), level->second.queue.end()};
+}
+
 const Order* OrderBook::find(OrderId id) const {
     const auto entry = lookup_.find(id);
     return entry == lookup_.end() ? nullptr : &*entry->second.order;

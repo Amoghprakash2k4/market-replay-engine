@@ -17,7 +17,13 @@ here: `#include "common/price.hpp"`.
   - `books`: one book per stock, fast or simple
   - `book_builder`: a parser handler that keeps one book per stock and checks the
     exchange's messages against it
-- `backtest/`: simulator and fill models (Milestone 4)
+- `backtest/`: simulator and fill models, for one stock
+  - `simulator`: `run_backtest(config, events, strategy)`, the clock and all delays
+  - `exchange`: the real book, our orders beside it, and the rules for filling them
+  - `queue_position`: how many shares are ahead of one of our orders
+  - `strategy.hpp`: the interface a strategy implements, and all it may see or do
+  - `strategies`: two trivial strategies for testing
+  - `market_event`: one stock's day, loaded into memory. `results`: CSV files
 
 Prices are integers in units of 1/10000 dollar. Floating point is not used for
 prices or quantities anywhere in the engine.

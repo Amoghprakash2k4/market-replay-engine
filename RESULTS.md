@@ -104,3 +104,56 @@ Google Benchmark, median of 5: `make bench`.
 - There are no cache-miss or branch counts: `perf` needs Linux. Explanations that mention the cache are inferred from timings.
 - Runs differ by 10 to 20%, so smaller differences are called noise.
 - The first 256 MB, up to just after the open, counts as warm-up for the allocation figure.
+
+## Backtests (Milestone 4)
+
+Measured 2026-12-27 with `build/release/tools/backtest FILE SYMBOL join|cross`. These are simulation results, so they are exact and repeat to
+the cent. Commit: pending.
+
+**These strategies are test tools and are meant to lose money.** `join` places a bid for 100 shares at the best bid every 10 seconds from 9:31 to
+15:55, waits 5 seconds, cancels what is left, and sells what it got with a market order. `cross` buys 100 shares with a market
+order, sells them a minute later, and so on. Fees: a maker earns 0.20 cents a share, a taker pays 0.30.
+
+### Naive against queue-aware: `join`, 2,304 bids per stock, no latency
+
+| Stock | Shares ahead of us on arrival (median) | Naive: bids filled | Queue-aware: bids filled | Naive overstates by |
+| --- | --- | --- | --- | --- |
+| AAPL | 200 | 52.0% | 45.4% | 1.15x |
+| INTC | 1,800 | 21.4% | 17.3% | 1.24x |
+| BAC | 12,337 | 14.1% | 10.0% | 1.41x |
+| SIRI | 74,295 | 3.9% | 0.3% | 13x |
+
+The longer the queue, the more the naive model overstates. SIRI's queue-aware figure rests on only 7 filled bids.
+
+| Stock | Naive: result per share bought, after fees | Queue-aware |
+| --- | --- | --- |
+| AAPL | -2.97 cents | -3.68 cents |
+| INTC | -0.84 | -1.03 |
+| BAC | -0.74 | -1.01 |
+| SIRI | -0.18 | -1.10 (7 fills) |
+
+The honest fills are fewer **and** worse: they come mostly when the price is about to fall. The naive *total* is lower for INTC, BAC
+and SIRI only because every trade of this strategy loses money and the naive model makes more trades.
+
+### How wrong are the guesses about cancels?
+
+Bids filled completely, `join`. "Exact" uses ITCH's order ids; the others see only level totals.
+
+| Stock | None ahead | **Exact** | Proportional | All ahead |
+| --- | --- | --- | --- | --- |
+| AAPL | 45.1% | **45.4%** | 45.5% | 46.3% |
+| INTC | 17.2% | **17.3%** | 17.4% | 17.9% |
+| BAC | 9.9% | **10.0%** | 10.2% | 11.2% |
+
+"Proportional" is within 0.2 points. "All ahead" overstates by up to 1.2 points. Bids here live only 5 seconds; longer ones would see more cancels.
+
+### Other runs, AAPL
+
+| Run | Result |
+| --- | --- |
+| `cross`, naive / queue-aware | -$505.20 / -$556.05. Walking the book costs $50.85 over 384 orders |
+| `join`, 50 us each way | The same as with no latency, to the cent |
+| `join`, 1 ms each way | -$3,892.40 against -$3,892.16 |
+
+Latency hardly matters **for this strategy**, because it acts at fixed times and races nobody: only 8 AAPL messages all day fell within 50 us of
+its decision times, and none moved the best bid. A strategy that reacts to prices should be affected; M6 will test one.

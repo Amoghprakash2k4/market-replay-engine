@@ -68,6 +68,8 @@ public:
     // Up to `levels` price levels, best first.
     [[nodiscard]] std::vector<LevelSummary> depth(Side side, std::size_t levels) const;
     [[nodiscard]] std::uint64_t qty_at(Side side, Price price) const;
+    // The orders waiting at a price, first in line first. A copy.
+    [[nodiscard]] std::vector<Order> queue(Side side, Price price) const;
 
     // Null if unknown. Valid until the next change to the book.
     [[nodiscard]] const Order* find(OrderId id) const;

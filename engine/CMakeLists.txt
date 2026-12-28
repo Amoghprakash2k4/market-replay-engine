@@ -1,4 +1,10 @@
 add_library(lobsim_engine STATIC
+  backtest/exchange.cpp
+  backtest/market_event.cpp
+  backtest/queue_position.cpp
+  backtest/results.cpp
+  backtest/simulator.cpp
+  backtest/strategies.cpp
   book/book_builder.cpp
   book/fast_order_book.cpp
   book/order_book.cpp

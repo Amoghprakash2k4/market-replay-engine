@@ -3,7 +3,7 @@
 Likely questions about this project, with answers written the way you'd say them. Say the **bold sentence** first; add the
 rest if they dig.
 
-**Status: Milestones 0 to 3.** Only claim what's built. The parser, order book, validation and the fast book exist. The backtester, Python layer, ML and
+**Status: Milestones 0 to 4.** Only claim what's built. The parser, order book, validation, the fast book and the backtester exist. The Python layer, ML and
 assistant don't yet. Sections for them are added as they're finished.
 
 ---
@@ -22,8 +22,9 @@ assistant don't yet. Sections for them are added as they're finished.
 > Then I made it fast: about 6 times, to 9.8 million messages a second, with no heap allocation per message. I measured every change, including the ones that
 > didn't help.
 >
-> The goal is realistic backtests. Most assume an order fills when the price touches it. With the full book I know who
-> was ahead in the queue, so I can measure how much that assumption overstates profit. That part is next.
+> The point is realistic backtests. Many assume an order fills when the price touches it. With the full book I know who
+> was ahead in the queue. For a simple bid, that assumption fills 1.15 times too many orders on Apple and 13 times too many on
+> Sirius, where the queue is long. And the honest fills are worse ones, because you fill most easily when the price moves against you.
 
 ## "Why did you build it?"
 **To learn where backtests lie.** I come from backend work in Java, and I wanted something where both correctness and speed are
@@ -41,6 +42,9 @@ measurable, on real data.
 | p50 / p99 / p99.9 | 500 → 42 ns / 2,416 → 834 ns / 4,041 → 2,291 ns |
 | Allocations after warm-up | 315 million → 0 |
 | Full replay with checks | 209 s → 53 s |
+| Naive / queue-aware fill rate, AAPL | 52.0% / 45.4% |
+| The same for SIRI | 3.9% / 0.3% |
+| Loss per share, AAPL, naive / queue-aware | 2.97 / 3.68 cents |
 | Machine | Apple M3 Pro, 18 GB |
 
 ---
@@ -132,6 +136,9 @@ sanitizers and tests.
 
 # Measuring
 
+## "Did anything break on another platform?"
+**Yes, my allocation counter.** It replaced `operator new` but not the nothrow version, which GCC's `stable_sort` uses. The Mac never showed it; the sanitizer on Linux did at the first push. I reproduced it in a container instead of guessing.
+
 ## "Tell me about a wrong assumption."
 **I thought a memory-mapping hint was slowing the parser, so I measured it, and I was wrong.** It helped slightly. The real cause was that the file didn't fit in free memory, so I was timing the SSD. I
 added a benchmark that times only the parser.
@@ -163,6 +170,38 @@ flat array instead of a hash map. That reached about 9.
 
 ---
 
+# Backtesting
+
+## "How does your fill model work?"
+**An order fills only after everyone ahead of it has traded or left.** When it arrives I record the ids of the orders already waiting. Only those can move it forward. It also fills if a worse price trades, or if an
+order arrives that would have matched it.
+
+## "How do you know it's right?"
+**I tested it against an exchange that really has my order in its queue.** 100,000 random sequences run through two small matching engines, one without my order and one with it. The simulator sees only the first and must predict the second. It agrees after every step.
+
+## "What did you find?"
+**The error grows with the length of the queue.** 1.15 times too many fills on Apple with 200 shares ahead, 13 times on Sirius with 74,000. The Sirius number rests on only 7 fills, so I'd quote the direction, not the decimals.
+
+## "Why are the honest fills worse, not just fewer?"
+**Adverse selection.** When the price is about to rise, those ahead take the few shares on offer. When it's about to fall, everyone is filled. The naive model adds good fills that I'd never have got.
+
+## "How do you prevent look-ahead?"
+**The strategy has its own copy of the book, and messages reach it only after the delay.** Then I test it: change the second half of a day, and everything before must stay identical.
+
+## "How do you model latency?"
+**Three fixed delays: data to me, orders to the exchange, answers back.** Sending an order just schedules its arrival. At equal times the market goes first, so I never win a tie. Real delays vary, which mine don't.
+
+## "What if you only had price levels, without order ids?"
+**I'd assume cancels are spread in proportion through the queue.** I measured it against the exact answer: within 0.2 points on three stocks. Assuming that all cancels were ahead was up to 1.2 points too kind.
+
+## "Tell me about a result you didn't trust."
+**50 µs of latency changed nothing, to the cent.** I suspected a bug, checked that orders did arrive late, then counted: only 8 messages all day fell in those windows, and none moved the best bid. The strategy acts on a clock, so it races nobody.
+
+## "What can your simulator never know?"
+**How others would have reacted to me.** My orders aren't in the history. For 100 shares that's reasonable. For 50,000 it isn't.
+
+---
+
 # Behavioural
 
 ## "Did you use AI tools?"
@@ -172,7 +211,7 @@ flat array instead of a hash map. That reached about 9.
 **Look at the real data before writing the checks.** I'd have found out about halts and displayed prices before they looked like bugs.
 
 ## "What's missing?"
-**The backtester, which is the point of the project.** And one day of data from one exchange. I'd want a busy day as well.
+**A real strategy.** So far only two test strategies have run; a market maker comes next, after the Python layer. And it's one day of data from one exchange. I'd want a busy day as well.
 
 ---
 

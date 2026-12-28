@@ -8,7 +8,7 @@ queue-position-aware fills and a latency model.
 behind everyone who got there first. Rebuilding the exact book makes it possible to know who was ahead, and to measure how much the
 simple assumption overstates profit.
 
-**Status:** Milestones 0 to 3 of 9 are done: the parser, the order book, and making it fast. The backtester, Python layer, ML signal and assistant
+**Status:** Milestones 0 to 4 of 9 are done: the parser, the order book, making it fast, and the backtester. The Python layer, ML signal and assistant
 aren't built yet. See [MILESTONES.md](MILESTONES.md).
 
 ## Results so far
@@ -27,6 +27,17 @@ One full trading day, 30 December 2019, on an Apple M3 Pro. Method and commits: 
 
 Every change that led there, including those that didn't help, is in [RESULTS.md](RESULTS.md).
 
+**How much does the simple assumption overstate?** Bids for 100 shares at the best price, 2,304 per stock, each left for 5 seconds:
+
+| Stock | Shares already waiting (median) | Filled if touching is enough | Filled when the queue counts |
+| --- | --- | --- | --- |
+| AAPL | 200 | 52.0% | **45.4%** |
+| INTC | 1,800 | 21.4% | **17.3%** |
+| BAC | 12,337 | 14.1% | **10.0%** |
+| SIRI | 74,295 | 3.9% | **0.3%** |
+
+The honest fills are also worse ones: AAPL lost 3.68 cents per share against 2.97, because waiting orders fill most easily when the price is about to move against them.
+
 AAPL's book at 12:00, as rebuilt by `make replay`:
 
 ```
@@ -43,7 +54,7 @@ flowchart LR
     F[("ITCH file<br/>8.25 GB")] --> P["Parser<br/>memory-mapped,<br/>no copying"]
     P --> B["BookBuilder<br/>one book per stock,<br/>checks every message"]
     B --> O["FastOrderBook<br/>array of price levels,<br/>FIFO queues, no allocation"]
-    O -.-> T["Backtester<br/>(Milestone 4)"]
+    P --> T["Backtester<br/>queue position, latency, fees"]
     T -.-> Y["Python, ML, assistant<br/>(Milestones 5 to 8)"]
 ```
 

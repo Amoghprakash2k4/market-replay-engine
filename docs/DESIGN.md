@@ -94,9 +94,47 @@ trading resumed at most 100 ms ago.
 ### Validation is a layer, not a switch
 **Decision.** `BookBuilder` adds the checks; the book itself has none to turn off.
 
+## M4
+
+### Exact queue position by default
+**Decision.** On arrival, remember which orders are ahead, by id. Only those can move us forward.
+**Rejected as the default.** The plan's three guesses (all ahead, proportional, none ahead). They're for feeds without order ids. They're kept as options, to measure how wrong they are.
+
+### An execution out of turn doesn't fill us
+**Why.** For 0.18% of executions, an order behind others trades first. If it was behind us while someone else is still ahead, we claim nothing. **Bias:** slightly too few fills.
+
+### Hidden trades never fill us, but are counted
+**Why.** ITCH doesn't say which side was hidden, so nobody can tell whether those shares would have come to us. Each order records how many traded at its price or through it.
+**Bias:** too few fills.
+
+### Continuous trading only
+**Decision.** Orders are refused outside market hours and in halts, and waiting ones are cancelled. Auction trades don't fill us.
+**Why.** An auction has its own rules and one price for everyone. Simulating it is another project.
+
+### Three reasons to fill
+**Decision.** We trade when shares trade at our price and nobody is ahead, when a worse price trades, or when an order arrives that would have matched ours.
+**Why the last two.** If our bid is the only one at its price, nothing in the history can trade there. The history shows a trade at a worse price or a new offer instead.
+
+### No look-ahead, by construction
+**Decision.** The strategy reads its own copy of the book, updated only when a message reaches it.
+**Rejected.** One shared book with rules about when to read it: a rule can be broken by accident.
+**Cost.** Every message is applied twice.
+
+### At equal times, the market goes first
+**Why.** Some rule is needed for repeatable runs, and this one never helps us.
+
+### The simple book, not the fast one
+**Why.** One stock has around a million messages, so a run takes seconds. The fast book's id array would cost 1.2 GB for each of the two books in each run.
+
+### Strategies use virtual functions
+**Why.** The parser avoids them because it makes 268 million calls to a handler known at compile time. Strategies are chosen at run time, and Python must be able to override them.
+
+### Results as CSV
+**Rejected.** Parquet: a large dependency for files of a few megabytes.
+
 ## Open, to decide later
 
 | When | Question | Leaning towards |
 |---|---|---|
-| M4 | Track exact queue position from order ids? | Yes, and compare the plan's three assumptions against it |
-| M5 | Parquet or CSV for results? | Decide once the size is known |
+| M5 | How often should a Python strategy be called? | Every 1 ms of market time, with every event as an option |
+| M6 | Should our market orders use up the shares they take? | Only if a strategy trades often enough for it to matter |

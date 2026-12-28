@@ -2,6 +2,9 @@
 
 Command-line programs built on the engine.
 
+- `backtest FILE SYMBOL join|cross [LATENCY_US] [OUTPUT_DIRECTORY]`: runs a trivial strategy
+  once per fill model and compares them. With a directory, writes each run's orders, acks,
+  fills and P&L as CSV.
 - `itch_stats FILE [SYMBOL]`: message counts by type, number of symbols, first and
   last timestamp, and parse speed. `make stats` runs it on the downloaded file.
 - `book_bench FILE map|fast throughput|latency [MEGABYTES]`: times the simple or the fast

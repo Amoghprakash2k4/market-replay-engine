@@ -28,7 +28,7 @@ flowchart TB
     FILE --> PAR["Parser: turns bytes into structs (M1)"]
     PAR --> BB["BookBuilder: one book per stock, checks every message (M2)"]
     BB --> OB["Order book: price levels, each with a queue (M2, made fast in M3)"]
-    OB -.-> BT["Backtester: queue position and latency (M4)"]
+    PAR --> BT["Backtester: queue position and latency (M4)"]
     BT -.-> PY["Python: strategies, metrics, ML (M5 to M7)"]
     PY -.-> AI["Spring AI assistant (M8)"]
 ```
@@ -41,7 +41,7 @@ Solid arrows are built; dotted ones are planned.
 | M1 Parser | Can I read every message correctly and fast? | Done |
 | M2 Order book | Can I rebuild every book, and prove it is right? | Done |
 | M3 Performance | How fast can it go, and what made the difference? | Done |
-| M4 Backtester | Would my order really have filled? | Next |
+| M4 Backtester | Would my order really have filled? | Done |
 | M5 to M8 | Python, market maker experiment, ML signal, assistant | Planned |
 
 **The layering rule.** Each layer knows only the one below it. The parser has never heard of an order book; the order
@@ -826,21 +826,211 @@ Some orders are at absurd prices, up to $199,999.99. An array reaching that far,
 
 ---
 
+# M4: The backtester
+
+**Status:** done (2026-12-27). A strategy can now trade against a real day, and its orders wait in the real queue. 139 tests.
+
+## 0. Words you need first
+
+| Term | Meaning |
+|---|---|
+| **fill** | One of our orders trades, fully or partly |
+| **fill model** | The rule that decides when that happens |
+| **ahead** | Shares that must trade or leave before ours can |
+| **resting order** | An order waiting in the book |
+| **ack** | The exchange's answer: accepted, refused, or cancelled |
+| **maker / taker** | We were waiting / we traded on arrival |
+| **mid** | Halfway between best bid and best ask |
+
+The [M4 prerequisites](prerequisites) explain each from zero.
+
+## 1. The result
+
+The same simple strategy, run twice on the same day. It bids for 100 shares at the best price every 10 seconds, and cancels after 5.
+
+| Stock | Shares ahead (median) | Naive: filled | Queue-aware: filled |
+|---|---|---|---|
+| AAPL | 200 | 52.0% | **45.4%** |
+| INTC | 1,800 | 21.4% | **17.3%** |
+| BAC | 12,337 | 14.1% | **10.0%** |
+| SIRI | 74,295 | 3.9% | **0.3%** |
+
+**The longer the queue, the bigger the lie.** SIRI costs $7 and moves a cent at a time, so everyone waits at the same price. The naive model fills 13 times too many bids there.
+
+## 2. The parts
+
+```mermaid
+flowchart TB
+    EV["One stock's events, in memory"] --> SIM
+    subgraph SIM["Simulation: the clock and all delays"]
+        EX["Exchange: real book + our orders + fill rules"]
+        SEEN["The strategy's own copy of the book"]
+    end
+    SEEN -- "after data delay" --> ST["Strategy"]
+    ST -- "orders, after order delay" --> EX
+    EX -- "acks and fills, after response delay" --> ST
+    SIM --> R["RunResult: orders, acks, fills, P&L"]
+```
+
+| File in `engine/backtest/` | Job |
+|---|---|
+| `market_event` | Loads one stock's day into memory, once, for many runs |
+| `simulator` | Moves the clock and delivers everything on time |
+| `exchange` | Decides when our orders trade. Knows nothing about delays |
+| `queue_position` | Counts the shares ahead of one order |
+| `strategy.hpp` | What a strategy can see (`BookView`) and do (`OrderGateway`) |
+
+## 3. The clock
+
+`Simulation::run` has three sources of events and always takes the earliest:
+
+1. The next market event, as it happens at the exchange.
+2. The next market event, as it reaches the strategy. The same list, read later by a second position in it.
+3. Our own waiting events, in a priority queue: an order arriving, an ack coming back, a timer.
+
+**At equal times they go in that order.** So we never win a tie, and two runs always give the same result.
+
+## 4. Our place in the queue
+
+When our bid arrives, `QueuePosition` writes down the id and size of every order already there. After that:
+
+| Event at our price | What happens to us |
+|---|---|
+| An order ahead trades or is cancelled | We move up |
+| An order behind us is cancelled | Nothing |
+| An order ahead is replaced | It loses its place, so we move up |
+| An order behind us trades, and nobody is ahead | In reality we were first: **that's our fill** |
+| An order behind us trades, though some are ahead | Out of turn (0.18% of executions). We claim nothing |
+
+**Real,** AAPL at 09:40:20. Our bid for 100 at $286.84 joined behind 200 shares. The market touched the price 62 ms later, so the naive model filled us completely. In the
+queue-aware run everyone ahead left or traded, the count reached 0, and nobody sold us anything. After 5 seconds we cancelled with nothing.
+
+## 5. Two more ways to be filled
+
+The plan had only "shares trade at our price". That misses a case. Say the best bid is 10.00 and we bid 10.01, alone:
+
+- **Through.** Someone sells to the bid at 10.00. They'd have sold to us first, at a better price. So we're filled.
+- **Incoming.** Someone offers to sell at 10.01. In the history that offer joined the book, since nobody was bidding 10.01. With us there, it would have traded.
+
+Without these rules, a bid alone at its price could never fill. In AAPL's run, they explain more than half of the bid fills. The `reason` column in `fills.csv` names the rule each time.
+
+## 6. Guessing about cancels
+
+Without order ids you see only that 100 shares left the level. Were they ahead of us? We can measure how good each guess is:
+
+| Stock | None ahead | **Exact** | Proportional | All ahead |
+|---|---|---|---|---|
+| AAPL | 45.1% | **45.4%** | 45.5% | 46.3% |
+| BAC | 9.9% | **10.0%** | 10.2% | 11.2% |
+
+*Proportional* is very close. *All ahead* is too kind. The truth lies between *none ahead* and *proportional*, which suggests that more cancels come from behind us than an even spread would give.
+
+## 7. Making look-ahead impossible
+
+The strategy never touches the real book. It has its **own copy**, which receives each message only after the data delay. There's no future in it to find.
+
+The strongest test, `ChangingTheFutureDoesNotChangeThePast`: take two days that are identical until noon, say, and different after. Everything the strategy sees and does must be identical until then. If any
+information leaked backwards, the two runs would differ.
+
+## 8. How it's tested
+
+- **Small made-up markets** with known answers, including the examples from the lesson.
+- **A real queue as referee.** `exchange_property_test.cpp` runs 100,000 random sequences through two tiny matching engines. One never heard of us, like history. The other really has our order in its queue. The simulator sees only the
+  first, and must work out exactly what happened in the second. It does, after every step.
+- **16 planted bugs, all caught.** One needed a new test: rounding down meant that small cancels in big queues never counted.
+
+**A bug the tests found.** The P&L for second 1 was written down only when the next market event came along, by which time a later fill had already changed it. Now `advance` records what's due *before* the clock moves.
+
+## 9. Two results that looked wrong
+
+**50 µs of delay changed nothing, to the cent.** That smelled like a delay that wasn't applied. But the log showed every order arriving exactly 50 µs late. So I counted: only 8 AAPL messages all day fell within 50 µs of the strategy's fixed decision
+times, and none moved the best bid. The strategy races nobody, so being late costs nothing. A strategy that *reacts* should be different. M6 will test that.
+
+**The naive total loss was sometimes smaller, sometimes bigger.** This strategy loses on every round, so more fills can mean more losses. Per share the picture is clear:
+
+| Stock | Naive | Queue-aware |
+|---|---|---|
+| AAPL | −2.97 cents | **−3.68** |
+| BAC | −0.74 | **−1.01** |
+
+Honest fills are fewer *and* worse. When the price is about to rise, the people ahead take the few shares on offer. When it's about to fall, everyone gets filled, including us. That's adverse selection, measured.
+
+## 10. Linux found what the Mac didn't
+
+The first push of M1 to M3 failed on Linux. The engine was fine. The test that counts allocations replaces `operator new`, but not its rarely used *nothrow* version. Linux's `stable_sort` uses that one, so memory came from one allocator and
+went back to another. The Mac's library and sanitizer never showed it.
+
+Then the sanitizer became 1,000 times slower on Linux. A small program that only compared two numbers with `<=>` did the same, so it was the compiler's sanitizer, not our code. That one check now runs on the Mac instead.
+
+## 11. How each model is wrong
+
+| Model or choice | Error | Pushes P&L |
+|---|---|---|
+| Naive | Ignores the queue; market orders never walk the book | **Up**, per share |
+| Queue-aware: hidden trades never fill us | Some would have | Fewer fills. Direction depends on the strategy |
+| Queue-aware: out-of-turn trades never fill us | The same | The same, tiny |
+| Both: nobody reacts to us | Large orders would move the price | **Up**, more with size |
+| Both: shares we take are still there afterwards | We could take them twice | **Up**, for rapid market orders |
+
+## 12. Study questions (with answers)
+
+**Q1. An order behind us trades. Why can that be our fill?**
+<details><summary>Answer</summary>
+
+History was made without us. If nobody is ahead, those shares went to the first person in line. With us there, that's us.
+</details>
+
+**Q2. Why does the strategy need its own copy of the book?**
+<details><summary>Answer</summary>
+
+It must see the market as it was one data delay ago. A separate book holds only what has arrived, so looking ahead is impossible rather than forbidden.
+</details>
+
+**Q3. Why is the gap 1.15 times for AAPL but 13 for SIRI?**
+<details><summary>Answer</summary>
+
+AAPL has about 200 shares ahead; a few trades clear them. SIRI has 74,000. The price can be touched many times without the queue reaching us.
+</details>
+
+**Q4. If you had only level totals, which cancel guess would you use?**
+<details><summary>Answer</summary>
+
+Proportional. It was within 0.2 points of the exact answer on three stocks. But that's for bids that wait 5 seconds, on one day.
+</details>
+
+**Q5. Why virtual functions here, but not in the parser?**
+<details><summary>Answer</summary>
+
+The parser calls its handler 268 million times and knows it at compile time, so inlining pays. A strategy is chosen at run time, and later written in Python.
+</details>
+
+**Q6. What does the matching-engine test prove, and what not?**
+<details><summary>Answer</summary>
+
+That we work out our fills correctly if everyone else acts as they did. It can't prove that they would have acted the same with us there.
+</details>
+
+---
+
 # Glossary
 
 | Term | Meaning |
 |---|---|
+| **ack** | The exchange's answer to an order or cancel |
 | **adverse selection** | Getting filled mostly when the price is about to move against you |
 | **ASan / UBSan** | Sanitizers for memory errors / undefined behaviour |
 | **auction (cross)** | Many orders matched at once at a single price: at the open, the close, and after a halt |
 | **best bid / best ask** | Highest waiting buy / lowest waiting sell |
 | **cache line** | The 64- or 128-byte block a CPU moves between memory and cache |
 | **FIFO** | First in, first out |
+| **fill** | An order trading, fully or partly |
 | **handler** | An object whose functions the parser calls, one per message type |
 | **hidden order** | An order not shown in the book; visible only when it trades |
 | **iterator** | A handle to an element in a container |
 | **ITCH** | NASDAQ's order-by-order data feed |
 | **ladder** | An array of price levels, one place per tick |
+| **look-ahead** | Using information before it could have been known |
+| **maker / taker** | The side that was waiting / the side that traded on arrival |
 | **market maker** | A trader who quotes both sides and hopes to earn the spread |
 | **pool** | A block of memory handed out in equal slots, avoiding the heap |
 | **RAII** | Tying a resource to an object's lifetime, so the destructor always releases it |

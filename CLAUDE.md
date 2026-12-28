@@ -9,14 +9,14 @@ with queue-aware fills and latency. A portfolio project for quant developer role
 must be able to defend every line in an interview.
 
 ## Status (2026-12-27)
-- **M0 to M3 done.** 95 tests pass in release and under ASan + UBSan. Numbers are in [RESULTS.md](RESULTS.md).
+- **M0 to M4 done.** 139 tests pass in release and under ASan + UBSan. Numbers are in [RESULTS.md](RESULTS.md).
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
-- **Now: M4, the backtester.** In progress.
-- M1 to M3 haven't been checked on Linux until they're pushed and CI passes.
+- M4 and its documents aren't committed until the owner asks. RESULTS.md and MILESTONES.md say "pending" or "not committed yet" where its hash belongs.
+- **Next: M5, Python bindings and metrics.** Not started.
+- M1 to M3 pass in Linux CI since `355c200`.
 
-## Before starting M4
-1. Have the owner read [docs/prerequisites/M4.pdf](docs/prerequisites/M4.pdf).
-2. Settle the "decide first" points in [MILESTONES.md](MILESTONES.md): exact queue position, out-of-turn executions, hidden trades, auctions.
+## Before starting M5
+1. Have the owner read [docs/prerequisites/M5.pdf](docs/prerequisites/M5.pdf).
 
 ## How the owner wants to work
 - Backend engineer: strong in Java and Spring Boot, basic to intermediate C++, new to trading. Explain each C++ performance idea
@@ -45,7 +45,7 @@ must be able to defend every line in an interview.
 | `MILESTONES.md` | Status and checklists |
 | `RESULTS.md` | Every measured number, with commit |
 | `docs/EXPLANATION.md` | The owner's learning notes, one chapter per milestone |
-| `docs/prerequisites/M0..M4.pdf` | What to learn before each milestone, PDFs only; sources in `docs/sources/prerequisites/` |
+| `docs/prerequisites/M0..M5.pdf` | What to learn before each milestone, PDFs only; sources in `docs/sources/prerequisites/` |
 | `docs/INTERVIEW_PREP.md` | Questions and answers |
 | `docs/DESIGN.md`, `docs/DEVIATIONS.md` | Decisions; departures from the plan and limits |
 | `docs/PROJECT_BRIEF.md` | The original plan |
@@ -58,7 +58,8 @@ engine/common/   Price, Qty, OrderId, Side, Timestamp
 engine/itch/     MappedFile -> Parser (template) -> handler callbacks; decode.hpp, messages.hpp, symbols.hpp
 engine/book/     FastOrderBook = PriceLadder + Pool + OrderIndex, sharing BookStorage; OrderBook (simple referee);
                  MapBooks / FastBooks (one book per stock); BookBuilder (all checks, BuildStats)
-tools/           itch_stats, replay, book_bench
+engine/backtest/ run_backtest = Simulation (clock, delays) -> Exchange (fill rules) -> QueuePosition; Strategy + OrderGateway; one stock
+tools/           itch_stats, replay, book_bench, backtest
 tests/           mirrors engine/; allocation_test.cpp is its own program (it replaces operator new); tests/book/reference_book.hpp is the slow referee
 bench/           price and full-day parse benchmarks
 ```
@@ -84,6 +85,9 @@ make docs      rebuild the PDFs (Node 22+, Chrome, internet)
 - From-disk speeds measure the SSD, since the file doesn't fit in free memory.
 - `steady_clock` on the owner's Mac has 42 ns steps and costs about 24 ns a read.
 - If `make asan` fails with `asan_init_is_running`, the Xcode Command Line Tools are older than macOS.
+- Linux CI uses GCC 13, which is stricter than Clang. Struct fields need `= x` or `{}` for designated initialisers. To check before pushing, run
+  the presets in an ubuntu:24.04 Docker container with `ASAN_OPTIONS=detect_stack_use_after_return=0`.
+- Time in a backtest only moves in `Simulation::advance`, which records P&L that is due first.
 - clang-format and clang-tidy aren't installed; use a Python venv in a temporary folder. clang-tidy needs
   `-p build/release --extra-arg=-isysroot --extra-arg=$(xcrun --show-sdk-path)`.
 - The project path contains spaces and a curly apostrophe. Quote it.

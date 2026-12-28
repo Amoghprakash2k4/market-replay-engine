@@ -1,6 +1,9 @@
 include(GoogleTest)
 
 add_executable(lobsim_tests
+  backtest/exchange_property_test.cpp
+  backtest/exchange_test.cpp
+  backtest/simulator_test.cpp
   book/book_builder_test.cpp
   book/order_book_property_test.cpp
   book/order_book_test.cpp

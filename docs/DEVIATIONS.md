@@ -14,6 +14,9 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | D6 | M3's changes in the order a, b, c, d | Queue links came before the hash table, and the id lookup was revisited after the price levels | Slots made the lookup simpler, and the best lookup is only clear once the rest is fast |
 | D7 | Revert a change that makes no difference | The queue links were kept despite no gain | Later changes depend on them |
 | D8 | Remove mispredicted branches | Not attempted | No way to see mispredictions on this Mac |
+| D9 | Three assumptions about cancels | Exact positions by default, the three as options | ITCH names every order |
+| D10 | Fill only on executions at our price | Also when a worse price trades, or an order arrives that would match ours | Otherwise a bid alone at its price could never fill |
+| D11 | A test that looking ahead "must fail" | The strategy has nothing to look at; tests show that changing the future doesn't change the past | Stronger than catching one cheat |
 
 ## Known limits
 
@@ -24,10 +27,14 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | L3 | Hidden orders appear only when they trade | Real depth is larger than the book shows |
 | L4 | 0.18% of executions hit an order that wasn't first in line; cause unknown | Queue position is a very good model, not a perfect one |
 | L5 | All speeds were measured on a laptop on battery, and vary by 10 to 20% | Large differences are real; small ones are called noise |
-| L6 | M1 to M3 haven't run on Linux yet | CI will show it at the next push |
+| L6 | On Linux, one sanitizer check (use of a finished function's variables) is off | GCC 13 makes it about 1,000 times slower. `make asan` runs it on the Mac |
 | L7 | A disk error while reading the mapped file ends the program | Acceptable for an offline tool |
 | L8 | The fast book uses about 1.6 GB, and needs order ids that start near zero | Fine for ITCH on a normal machine. Another feed might need the hash table |
 | L9 | Times per message have a resolution of about 42 ns | The p50 can't be told apart from faster values |
+| L10 | Our orders don't change the market. Nobody reacts to them, and shares we take are still there for our next order | Fine for 100 shares, far too kind to large or rapid orders |
+| L11 | Hidden trades and executions out of turn never fill us | Slightly too few fills |
+| L12 | With several of our own orders at one price, the one behind can move up a little early | None of the current strategies does this |
+| L13 | Latency is a fixed number | Real delays vary, and are worst when the market is busy |
 
 ## Shortcuts in the code
 

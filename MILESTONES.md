@@ -8,8 +8,8 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M1 | ITCH 5.0 parser | ✅ 2026-12-25 | `60b954d` |
 | M2 | Order book and validation | ✅ 2026-12-26 | `861cd35` |
 | M3 | Performance engineering | ✅ 2026-12-27 | `07bf6a2` |
-| **M4** | **Backtester with queue-aware fills** | **next** | |
-| M5 | Python bindings and metrics | planned | |
+| M4 | Backtester with queue-aware fills | ✅ 2026-12-27 | not committed yet |
+| **M5** | **Python bindings and metrics** | **next** | |
 | M6 | Market maker: naive vs realistic fills | planned | |
 | M7 | ML signal from order book features | planned | |
 | M8 | Spring AI research assistant | planned | |
@@ -68,16 +68,22 @@ anything, which exposed a needless condition; it was removed and a sharper bug p
 
 **Not done:** cache-miss and branch counts, which need Linux. No branch tuning, for lack of evidence.
 
-## M4: Backtester with queue-aware fills
+## M4: Backtester with queue-aware fills ✅
 
 **Done when:** all scenario tests pass, and one trivial strategy gives clearly different fill rates under NAIVE and QUEUE_AWARE,
 with the reason visible in the fill logs.
 
-**Decide first**
-- ITCH names every order, so orders ahead of us are known exactly: those present when we joined. The plan's cancel assumptions
-  (all ahead / proportional / none) are only needed for feeds without order ids. Proposal: add an exact mode and
-  measure how far each assumption is from it.
-- How to treat the 0.18% of executions out of turn, hidden trades (`P`) and auctions.
+**Result:** 139 tests. Joining the best bid, the naive model fills 1.15 times too many bids for AAPL and 13 times too many for SIRI. The gap grows
+with the length of the queue. `orders.csv` shows why for each order: how many shares were ahead on arrival and at the end.
+
+**Decided first:** exact queue positions from order ids, with the plan's three assumptions kept for comparison. Executions out of turn, hidden trades and
+auctions never fill us. Reasons: [DESIGN](docs/DESIGN.md).
+
+**Strongest check:** 100,000 random sequences against a matching engine that really has our order in its queue. Fills agree after every step.
+
+**Planted bugs:** 16 of 16 caught. One needed a new test first: rounding small cancels to zero.
+
+**Found on the way:** the first Linux run of M1 to M3 failed, in the allocation counter used by a test and a tool, not in the engine. Fixed in `355c200`.
 
 ## M5: Python bindings and metrics
 **Done when:** `pip install -e .` works, a 20-line Python strategy runs on a full symbol-day, and the report shows P&L, inventory and mark-outs.
