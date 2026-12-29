@@ -1,4 +1,4 @@
-.PHONY: build test bench asan data stats replay python python-test signal docs format
+.PHONY: build test bench asan data stats replay python python-test signal api assistant assistant-test assistant-eval docs format
 
 build:
 	cmake --preset release
@@ -41,6 +41,22 @@ python-test: python
 # The Milestone 7 study.
 signal: python
 	$(OPENMP) .venv/bin/python -m research.ml.study data/12302019.NASDAQ_ITCH50 out/signal
+
+# The Milestone 8 assistant: `make api` in one terminal, `make assistant` in another. The second
+# needs the keys in .env. See assistant/README.md.
+api: python
+	LOBSIM_DATA=data/12302019.NASDAQ_ITCH50 .venv/bin/python -m uvicorn --factory api.app:create_app --port 8000
+
+assistant:
+	cd assistant && mvn -q spring-boot:run
+
+assistant-test:
+	cd assistant && mvn -B test
+
+# With both running. Costs what 20 questions cost. The pause is for free limits per minute.
+PAUSE = 30
+assistant-eval:
+	.venv/bin/python -m api.evaluate out/assistant --pause $(PAUSE)
 
 docs:
 	node scripts/make_pdfs.mjs

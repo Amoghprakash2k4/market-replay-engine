@@ -9,16 +9,18 @@ with queue-aware fills and latency. A portfolio project for quant developer role
 must be able to defend every line in an interview.
 
 ## Status (2026-12-29)
-- **M0 to M7 done.** 169 C++ tests pass in release and under ASan + UBSan, and 82 Python tests. Numbers are in [RESULTS.md](RESULTS.md).
+- **M0 to M8 done.** 169 C++ tests pass in release and under ASan + UBSan, 107 Python tests and 51 Java tests. Numbers are in [RESULTS.md](RESULTS.md).
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
 - M4 is commit `b21f8ae`, M5 is `d285154`, M6 is `acfd25e`, M7 is `96d5055`. All are pushed. For a new milestone, write "pending" where its hash belongs until it is committed.
-- **Next: M8, Spring AI assistant.** Not started.
+- M8 is commit "pending".
+- **Next: M9, polish.** Not started.
 - M1 to M3 pass in Linux CI since `355c200`.
 
-## Before starting M8
-1. Have the owner read [docs/prerequisites/M8.pdf](docs/prerequisites/M8.pdf).
-2. The owner chooses the model provider. Keys stay out of the repo, which is public.
-3. The plan says Spring Boot 3, but Spring AI 2.1 (current in December 2026) needs Boot 4.2 and Java 17+. In 2.x `ChatClient` runs the tool loop, not the model classes.
+## Before starting M9
+1. Have the owner read [docs/prerequisites/M9.pdf](docs/prerequisites/M9.pdf), and bring a 60-second version of the project in their own words.
+2. Open from M8, not measured: the prompt could demand that answers name the fill model and delay, and say that fees below zero are earned. Then run
+   all 20 questions again, and publish both scores. Gemini's free tier allows about 7 questions a day.
+3. The API keys are in `.env` (ignored by git). Never print or read that file.
 
 ## How the owner wants to work
 - Backend engineer: strong in Java and Spring Boot, basic to intermediate C++, new to trading. Explain each C++ performance idea
@@ -47,7 +49,7 @@ must be able to defend every line in an interview.
 | `MILESTONES.md` | Status and checklists |
 | `RESULTS.md` | Every measured number, with commit |
 | `docs/EXPLANATION.md` | The owner's learning notes, one chapter per milestone |
-| `docs/prerequisites/M0..M8.pdf` | What to learn before each milestone, PDFs only; sources in `docs/sources/prerequisites/` |
+| `docs/prerequisites/M0..M9.pdf` | What to learn before each milestone, PDFs only; sources in `docs/sources/prerequisites/` |
 | `docs/INTERVIEW_PREP.md` | Questions and answers |
 | `docs/DESIGN.md`, `docs/DEVIATIONS.md` | Decisions; departures from the plan and limits |
 | `docs/PROJECT_BRIEF.md` | The original plan |
@@ -62,6 +64,8 @@ engine/book/     FastOrderBook = PriceLadder + Pool + OrderIndex, sharing BookSt
                  MapBooks / FastBooks (one book per stock); BookBuilder (all checks, BuildStats)
 engine/backtest/ run_backtest = Simulation (clock, delays) -> Exchange (fill rules) -> QueuePosition; Strategy + OrderGateway; one stock
 engine/signal/   features: rows every 100 ms from events strictly before; no labels here
+assistant/       Spring Boot: Assistant -> BacktestTools (limits, Evidence) -> BacktestApi; NumberCheck; static/index.html
+python/api/      FastAPI over research/: app, runs (one folder per run in out/runs), experiments (tables of M6, M7), evaluate (20 questions)
 python/          bindings.cpp (trampoline) -> lobsim/ (run, tables) -> research/ (metrics, report, backtest, speed, experiment, FINDINGS.md, results/) and research/ml/ (dataset, models, evaluate, study); strategies/ has twins of C++ ones
 tools/           itch_stats, replay, book_bench, backtest
 tests/           mirrors engine/; allocation_test.cpp is its own program (it replaces operator new); python/ is pytest, itch_file.py writes made-up ITCH files; tests/book/reference_book.hpp is the slow referee
@@ -77,6 +81,7 @@ make stats     message counts, about 16 s
 make replay    rebuild and check every book, about 1 minute; exits non-zero on any violation
 make python-test   install the Python module into .venv and test it; needed again after every C++ change
 make signal    train the models and trade on them, about 1 minute
+make api / make assistant   the two halves of the assistant, one terminal each; make assistant-test needs no model
 make docs      rebuild the PDFs (Node 22+, Chrome, internet)
 ```
 
@@ -101,6 +106,9 @@ make docs      rebuild the PDFs (Node 22+, Chrome, internet)
   `.venv/bin/python -m pytest`. `.venv/bin/pytest` goes through /bin/sh, which drops the setting.
 - Give LightGBM labels 0, 1, 2: version 4.7 doesn't translate others in `eval_y`, and stops too early.
 - `signal_delay_ns` must be at least the data latency. Nothing enforces that.
+- `spring.http.clients.*` timeouts also apply to Ollama, so `BacktestApi` sets its own.
+- Spring AI runs tools only if the model's options are `ToolCallingChatOptions`. A fake model needs them too.
+- Timers stop while the Mac sleeps. Use `caffeinate -i` for long runs.
 - `pybind11_add_module` needs NO_EXTRAS: its strip step breaks on the parentheses in this path.
 - ASan with Python on the Mac: build with LOBSIM_SANITIZE and LOBSIM_BUILD_PYTHON, then run the framework's own binary (`Python.app/Contents/MacOS/Python`, not the
   venv's) with `DYLD_INSERT_LIBRARIES` set to `libclang_rt.asan_osx_dynamic.dylib`, `PYTHONMALLOC=malloc`, and the venv's site-packages in `PYTHONPATH`.

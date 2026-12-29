@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lobsim assistant</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+  form { display: flex; gap: .5rem; }
+  input { flex: 1; min-width: 0; }
+  input, button { font: inherit; padding: .5rem .75rem; }
+  article { border-top: 1px solid #8886; margin-top: 1.5rem; padding-top: 1rem; }
+  .question { font-weight: 600; }
+  .answer { white-space: pre-wrap; }
+  .good { color: light-dark(#0a6b2d, #6fd08c); }
+  .bad { color: light-dark(#a8201a, #ff9b94); }
+  .table { overflow-x: auto; }
+  table { border-collapse: collapse; font-size: .875rem; }
+  th, td { text-align: left; padding: .25rem .75rem .25rem 0; }
+  td.number { text-align: right; font-variant-numeric: tabular-nums; }
+  small { opacity: .75; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<h1>lobsim assistant</h1>
+<p>Ask about the backtests of 30 December 2019. Each question stands alone. This is research, not trading advice.</p>
+<form>
+  <input name="question" aria-label="Question" maxlength="1000" required autofocus
+         placeholder="Why did the MSFT market maker lose money at 200 µs?">
+  <button>Ask</button>
+</form>
+<main aria-live="polite"></main>
+<script>
+const form = document.querySelector("form");
+const main = document.querySelector("main");
+
+// Text only, never HTML: the answer comes from a language model.
+function add(parent, tag, text, className) {
+  const element = parent.appendChild(document.createElement(tag));
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function show(article, reply) {
+  add(article, "p", reply.answer, "answer");
+  if (reply.figures.length) {
+    const table = add(add(article, "div", undefined, "table"), "table");
+    const head = add(table, "tr");
+    for (const title of ["Field", "Answer", "Tool result", "Source"]) add(head, "th", title);
+    for (const { figure, found, verified } of reply.figures) {
+      const row = add(table, "tr");
+      add(row, "td", figure.field);
+      add(row, "td", figure.value, "number");
+      add(row, "td", verified ? found : "not found", verified ? "number" : "bad");
+      add(row, "td", figure.source);
+    }
+  }
+  if (!reply.verified) {
+    const list = reply.unverified.length ? ": " + reply.unverified.join(", ") : "";
+    add(article, "p", "⚠ Some numbers are in no tool result" + list + ". Don't rely on them.", "bad");
+  } else if (reply.figures.length) {
+    add(article, "p", "✓ Every number was found in a tool result.", "good");
+  } else {
+    add(article, "p", "This answer has no result numbers to check.");
+  }
+  add(article, "small", `Tools: ${reply.toolCalls.join("; ") || "none"}. ${reply.model}, ${reply.tokens} tokens.`);
+}
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  const question = form.question.value.trim();
+  if (!question) return;
+  const button = form.querySelector("button");
+  const article = document.createElement("article");
+  main.prepend(article);
+  add(article, "p", question, "question");
+  const status = add(article, "p", "Working…");
+  button.disabled = true;
+  try {
+    const response = await fetch("ask", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }),
+    });
+    const body = await response.json();
+    status.remove();
+    if (response.ok) show(article, body);
+    else add(article, "p", body.detail, "bad");
+    form.reset();
+  } catch (error) {
+    status.textContent = "The assistant doesn't answer: " + error.message;
+    status.className = "bad";
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

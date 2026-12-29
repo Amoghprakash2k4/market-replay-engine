@@ -12,8 +12,8 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M5 | Python bindings and metrics | ✅ 2026-12-28 | `d285154` |
 | M6 | Market maker: naive vs realistic fills | ✅ 2026-12-28 | `acfd25e` |
 | M7 | ML signal from order book features | ✅ 2026-12-29 | `96d5055` |
-| **M8** | **Spring AI research assistant** | **next** | |
-| M9 | README, reproducibility, interview prep | planned | |
+| M8 | Spring AI research assistant | ✅ 2026-12-29 | pending |
+| **M9** | **README, reproducibility, interview prep** | **next** | |
 
 The rule: a milestone starts only when every "done when" check of the previous one passes. The full tasks for each are in
 [PROJECT_BRIEF](docs/PROJECT_BRIEF.md).
@@ -124,8 +124,19 @@ on Ubuntu, and the Python tests also under ASan on the Mac.
 
 **Planted bugs:** 26. One got through and needed a new test. 169 C++ and 82 Python tests.
 
-## M8: Spring AI assistant
+## M8: Spring AI assistant ✅
+
 **Done when:** "why did the market maker lose money at 200 µs?" returns an answer citing real runs, and the 20-question evaluation is recorded.
+
+**Result:** the question gets an answer with real figures. 17 of 20 questions right in the first run, 3 without an answer because free quotas ran out. All 70 listed figures were real.
+
+**What the check can't do:** one answer reported a profit from naive fills without saying so. The number was real, so it passed.
+
+**Found on the way:** the app sent a setting's name instead of the API key, and all tests were green, because the fake server never looked at the key. `gpt-oss-120b` can't be the backup: it calls its final answer like a tool.
+
+**Planted bugs:** 42. The one that got through showed that a precaution did nothing. 51 Java and 107 Python tests.
+
+**Not built:** the optional MCP server.
 
 ## M9: Polish
 **Done when:** a recruiter gets the point in 60 seconds, and one script reproduces every number.

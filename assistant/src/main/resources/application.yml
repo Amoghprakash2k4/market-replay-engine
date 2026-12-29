@@ -1,0 +1,41 @@
+server:
+  address: 127.0.0.1 # Not reachable from other computers: every question costs money.
+  port: ${PORT:8080}
+
+spring:
+  application.name: assistant
+  # `make assistant` starts in assistant/, so this is the .env next to the Makefile.
+  config.import: "optional:file:${ENV_FILE:../.env}[.properties]"
+  ai:
+    retry:
+      max-attempts: 3 # The default of 10, with growing pauses, takes longer than a question may.
+      backoff.max-interval: 10s
+    # anthropic, google-genai, ollama or openai. Keys come from the environment only.
+    model:
+      chat: ${ASSISTANT_PROVIDER:ollama}
+      # This application only chats. Without these lines each provider would start everything it has.
+      embedding: none
+      image: none
+      moderation: none
+      audio.speech: none
+      audio.transcription: none
+      decision: none
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY:}
+      chat.model: ${ASSISTANT_MODEL:claude-sonnet-5-6}
+    google.genai:
+      api-key: ${GEMINI_API_KEY:}
+      chat.model: ${ASSISTANT_MODEL:}
+    openai:
+      api-key: ${OPENAI_API_KEY:}
+      chat.model: ${ASSISTANT_MODEL:}
+    ollama:
+      chat:
+        model: ${ASSISTANT_MODEL:}
+        num-ctx: 16384 # The default of 2048 tokens would silently cut off the tool results.
+
+assistant:
+  backup: # Any service that speaks OpenAI's format. Without a key there is no backup.
+    base-url: https://api.groq.com/openai/v1
+    api-key: ${GROQ_API_KEY:}
+    model: ${BACKUP_MODEL:qwen/qwen3.8-27b}

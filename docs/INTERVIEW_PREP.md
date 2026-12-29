@@ -288,6 +288,28 @@ order arrives that would have matched it.
 
 ---
 
+# The assistant
+
+## "What does it do?"
+**It answers questions about my backtests, and checks its own numbers.** The model can only use six tools. Each number must name its field and source, and Java code looks it up in what the tools returned. Whatever isn't found is flagged.
+
+## "How do you stop hallucinations?"
+**I don't stop them, I catch them.** A prompt only makes them rarer. The check can't judge a wrong explanation of a right number, and I say so.
+
+## "How good is it?"
+**17 of 20 in the first run, and three without an answer because free quotas ran out.** All 70 listed figures were real. The check caught a value 100 times too large. It missed an answer that used naive fills without saying so, because the number itself was real. I found that by reading. It's 20 questions on one day, so a rough measure.
+
+## "How is this different from calling the API yourself?"
+**Spring AI runs the loop that I once wrote by hand:** describe tools, run what the model asks for, send the results back. It saves code and hides things. For example, it retries failed calls up to ten times by default, longer than a question may take.
+
+## "What if the provider is down?"
+**A second model starts the question from the beginning.** Not from the middle, so an answer never rests on two models.
+
+## "Tell me about a bug that your tests missed."
+**The app sent the name of a setting instead of the API key.** Google said the key was invalid. It worked when sent directly, so I compared what the app really sent. My fake server had never checked the key. It does now.
+
+---
+
 # Behavioural
 
 ## "Did you use AI tools?"

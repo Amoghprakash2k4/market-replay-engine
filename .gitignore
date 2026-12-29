@@ -12,3 +12,8 @@ data/*
 
 # Reports made by research.backtest
 out/
+
+# API keys. Only the template without keys is tracked.
+.env
+.env.*
+!.env.example

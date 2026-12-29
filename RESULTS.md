@@ -105,6 +105,26 @@ Google Benchmark, median of 5: `make bench`.
 - Runs differ by 10 to 20%, so smaller differences are called noise.
 - The first 256 MB, up to just after the open, counts as warm-up for the allocation figure.
 
+## Assistant (Milestone 8)
+
+Measured 2026-12-29. Commit: pending. `make assistant-eval`: 20 questions with known answers, main model `gemini-helium`, backup `qwen/qwen3.8-27b` on Groq, both on free tiers.
+
+| First full run | |
+| --- | --- |
+| Right | **17 of 20** (Gemini 5 of 5, Qwen 12 of 12) |
+| No answer | 3: free quotas used up (Gemini 20 requests a day, Groq 7,000 input tokens a minute) |
+| Listed figures found in the tool results | 70 of 70 |
+| Numbers in the text that the check couldn't explain | 15, in 9 answers: 1 real mistake, 10 correct but not listed, 4 false alarms |
+| Tool calls, tokens, time | 30, 129,127, 332 s without pauses |
+
+"Right" means that the expected numbers are there and the text contains the expected words. Read by hand, two of the 17 have a wrong side remark: a mark-out 100 times too large (flagged), and rebates called fees (not flagged).
+
+**The three without an answer, asked again** after fixing the false alarms and refusing tables of more than 30 rows: 2 right, 1 wrong. The wrong one, about Tesla, reported a naive-fill profit of $336.70 without saying so; queue-aware without delay, it's -$897.10. The question was also badly made, since it expected "no data". It's corrected for later runs.
+
+- An earlier attempt was stopped after 3 questions, 1 right: Gemini was overloaded, and the backup then, `openai/gpt-oss-120b`, failed every question it got.
+- The fixes came after the first run, so the committed version has not been measured on all 20.
+- Language models change. This is a measurement of one day. [All answers](python/research/results/assistant).
+
 ## ML signal (Milestone 7)
 
 Measured 2026-12-29. Commit: `96d5055`. `make signal`. Models learn from 9:36 to 12:59 and are tested from 13:00 to 15:55, 105,000 moments per stock. Discussion: [FINDINGS.md](python/research/FINDINGS.md), Part 2. All tables: [results/signal](python/research/results/signal).

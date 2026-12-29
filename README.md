@@ -8,8 +8,8 @@ queue-position-aware fills and a latency model.
 behind everyone who got there first. Rebuilding the exact book makes it possible to know who was ahead, and to measure how much the
 simple assumption overstates profit.
 
-**Status:** Milestones 0 to 7 of 9 are done: the parser, the order book, making it fast, the backtester, Python strategies with reports, the market maker experiment, and the ML signal. The
-assistant isn't built yet. See [MILESTONES.md](MILESTONES.md).
+**Status:** Milestones 0 to 8 of 9 are done: the parser, the order book, making it fast, the backtester, Python strategies with reports, the market maker experiment, and the ML signal. An
+assistant answers questions about them. Polishing is left. See [MILESTONES.md](MILESTONES.md).
 
 ## The main finding
 
@@ -27,6 +27,9 @@ the same way: [FINDINGS.md](python/research/FINDINGS.md) has the full story, inc
 
 **Can the next move be predicted?** Yes, but that isn't the same as earning money. Models trained on the morning called the direction of 74% of MSFT's moves in an afternoon they had never seen. Given to the market maker, the prediction didn't improve profit by
 more than luck could explain: it's worth about 0.06 cents, and quotes move in whole cents. LightGBM was no clear improvement on logistic regression.
+
+**Can a language model explain the results without inventing numbers?** The [assistant](assistant/README.md) must name a source for every number, and code looks each one up. In a first test it got 17 of 20 questions right and gave no answer to 3. All 70 listed figures
+were real. The check can't judge meaning, though: one answer quoted a profit from naive fills without saying so.
 
 ## Results so far
 
@@ -79,7 +82,7 @@ flowchart LR
     T <--> Y["Python strategies<br/>and reports"]
     Y --> M["Market maker<br/>experiment"]
     M --> S["ML signal"]
-    S -.-> Z["Assistant<br/>(Milestone 8)"]
+    S --> Z["Assistant<br/>checks its own numbers"]
 ```
 
 ## A strategy in Python
@@ -143,6 +146,8 @@ GoogleTest and Google Benchmark.
 | `make python`| Create `.venv` and install the Python module (3.12+)         |
 | `make python-test` | The same, then the Python tests                        |
 | `make signal` | Train the models and trade on them, about a minute (needs the day) |
+| `make api`, `make assistant` | Ask questions about the results: see [assistant/](assistant/README.md) |
+| `make assistant-test` | The assistant's tests (needs Java 21+ and Maven, no model) |
 | `make docs`  | Rebuild the PDFs (needs Node 22+, Chrome and internet)       |
 | `make format`| Format the C++ code (needs clang-format)                     |
 
@@ -157,8 +162,8 @@ than the operating system supports. Update the Xcode Command Line Tools.
 | `tests/`     | GoogleTest unit and property tests                   |
 | `bench/`     | Google Benchmark microbenchmarks                     |
 | `tools/`     | Command-line programs, such as `itch_stats`          |
-| `python/`    | pybind11 module, strategies, metrics and reports     |
-| `assistant/` | Spring Boot + Spring AI service                      |
+| `python/`    | pybind11 module, strategies, metrics, reports and the HTTP API |
+| `assistant/` | Spring Boot + Spring AI service that answers questions about the results |
 | `data/`      | ITCH sample files (git-ignored)                      |
 | `docs/`      | Learning notes, design, prerequisites, interview prep |
 | `RESULTS.md` | Every measured number, with its commit hash          |

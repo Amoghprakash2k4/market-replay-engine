@@ -11,14 +11,15 @@ dependencies = ["numpy>=2.1", "pandas>=3.0", "matplotlib>=3.10"]
 
 [project.optional-dependencies]
 ml = ["scikit-learn>=1.7", "lightgbm>=4.7", "pyarrow>=21"]
-dev = ["lobsim[ml]", "pytest>=9", "ruff"]
+api = ["fastapi>=0.120", "uvicorn>=0.38", "pyarrow>=21"]
+dev = ["lobsim[ml,api]", "httpx>=0.28", "pytest>=9", "ruff"]
 
 [tool.scikit-build]
 cmake.version = ">=3.25"
 cmake.build-type = "Release"
 build-dir = "build/python"
 build.targets = ["_core"]
-wheel.packages = ["python/lobsim", "python/research", "python/strategies"]
+wheel.packages = ["python/lobsim", "python/research", "python/strategies", "python/api"]
 
 [tool.scikit-build.cmake.define]
 LOBSIM_BUILD_PYTHON = true

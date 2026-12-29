@@ -208,8 +208,31 @@ trading resumed at most 100 ms ago.
 ### LightGBM uses scikit-learn's OpenMP library on macOS
 **Rejected.** Asking everyone to install one with Homebrew. Two copies in one program can clash.
 
-## Open, to decide later
+## M8
 
-| When | Question | Leaning towards |
-|---|---|---|
-| M8 | How do runs reach the assistant: files, or kept in memory by the API? | Files, so that an answer can always be traced to its run |
+### Runs are folders, named after their settings
+Each run is a folder with its settings, summary, fills and profit. The id contains a hash of the settings, so asking twice gives the same run, and any figure can be traced long after the program ended.
+**Rejected.** Keeping results in memory: a restart would lose the evidence.
+
+### The answer is checked by code, not by a prompt
+The prompt asks the model to use only numbers from tools. `NumberCheck` finds out whether it did: each figure must be in the named field of the named source, among the results of this question.
+**Rejected.** Accepting a number that occurs anywhere in the results. With hundreds of numbers, an invented one would often match by chance.
+
+### Flag, don't hide
+An answer with an unexplained number is shown with a warning. Hiding it would also hide how often it happens.
+
+### Differences are calculated by a tool
+`compare_runs` subtracts, so that the model never has to. A number that it worked out itself is flagged, even if it's right.
+
+### Limits live in the tools
+The object with the tools is made anew for each question. It counts calls and collects evidence, so nothing leaks into the next question. Spring AI has its own limits (40 calls per tool, 150 in all), far above ours.
+
+### Mistakes go to the model, failures to the user
+An unknown stock is told to the model, which can correct itself. If the Python API is down, the question ends with an error. Otherwise the model would have to explain a failure it can't see.
+
+### The provider is a setting
+All four providers are included, and one property picks one. That costs a larger program.
+
+### The backup starts the question again
+If Gemini fails, Groq gets the question from the beginning, with new tools and no earlier results.
+**Rejected.** Continuing halfway: the answer would rest on two models, and the formats of their tool calls differ.

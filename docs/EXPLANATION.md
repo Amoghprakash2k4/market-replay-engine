@@ -32,10 +32,8 @@ flowchart TB
     BT --> PY["Python: strategies and reports (M5)"]
     PY --> MM["Market maker experiment (M6)"]
     MM --> ML["ML signal (M7)"]
-    ML -.-> AI["Spring AI assistant (M8)"]
+    ML --> AI["Spring AI assistant (M8)"]
 ```
-
-Solid arrows are built; dotted ones are planned.
 
 | Milestone | Question it answers | Status |
 |---|---|---|
@@ -47,7 +45,7 @@ Solid arrows are built; dotted ones are planned.
 | M5 Python | Can I write a strategy in Python, and judge it fairly? | Done |
 | M6 Market maker | How much does a naive backtest overstate? | Done |
 | M7 ML signal | Can the next price move be predicted, and does it pay? | Done |
-| M8 | Assistant | Planned |
+| M8 Assistant | Can a language model explain the results without inventing numbers? | Done |
 
 **The layering rule.** Each layer knows only the one below it. The parser has never heard of an order book; the order
 book has never heard of ITCH. `BookBuilder` is the only piece that knows both. That is why the book can be tested with
@@ -1571,6 +1569,204 @@ Neighbouring rows look at almost the same half second, so 105,000 rows aren't 10
 <details><summary>Answer</summary>
 
 It was chosen after seeing the result, on the same afternoon. AAPL gets clearly worse with it. To choose k, use other days, and then test on a new one.
+</details>
+
+---
+
+# M8: An assistant that can't make up numbers unnoticed
+
+**Status:** done (2026-12-29). 51 Java and 107 Python tests.
+
+## 0. Words you need first
+
+| Term | Meaning |
+|---|---|
+| **LLM** | A language model: gets text, predicts what comes next |
+| **token** | A piece of a word. Limits and prices are counted in tokens |
+| **tool** | A method of ours that the model may ask us to call |
+| **hallucination** | A believable answer that is simply invented |
+| **structured output** | The answer as JSON that fits a Java record, not free text |
+| **quota** | How much a provider lets you use, per minute or per day |
+
+The [M8 prerequisites](prerequisites) explain each from zero.
+
+## 1. The result
+
+**17 of 20 right in the first full run, and 3 without an answer** because the free quotas ran out. All 70 listed figures were real. Gemini answered 5 questions and Qwen 12.
+
+**The check flagged 15 numbers in the text.** I looked at each:
+
+| What it was | How many |
+|---|---|
+| A real mistake: "−33 cents per share" for −0.33 | 1 |
+| Correct, but worked out by the model or missing from its list | 10 |
+| False alarms, such as the "0.01" in "at 0.01s". Fixed | 4 |
+
+**What slipped through** is more interesting. I read all the answers:
+
+- "Paid $217.80 in fees". It was a rebate, so money *earned*.
+- Asked again about Tesla, the model ran a backtest with **naive** fills and reported a profit of $337 without saying so. With queue-aware fills and no delay, Tesla **lost $897**.
+
+Both use real numbers. The second is the exact mistake this project is about. No check of numbers can find it.
+
+All answers, unedited: [first run](../python/research/results/assistant/first_run.md), [unanswered questions again](../python/research/results/assistant/unanswered_again.md).
+
+## 2. The parts
+
+```mermaid
+flowchart TB
+    Q["Your question"] --> AS["Assistant.java: time limit, main model, backup"]
+    AS <-->|"asks for tools"| M["Gemini, or Qwen on Groq"]
+    AS --> TO["BacktestTools: 6 tools, limits, keeps the evidence"]
+    TO -->|HTTP| PY["Python API: runs, comparisons, tables of M6 and M7"]
+    AS --> NC["NumberCheck: is every number in the evidence?"]
+    NC --> P["Page: answer, table of figures, warning if needed"]
+```
+
+| File | Job |
+|---|---|
+| `python/api/runs.py` | Runs backtests in the background, one folder each |
+| `python/api/experiments.py` | Serves the finished tables and explains their columns |
+| `python/api/evaluate.py` | The 20 questions and their marking |
+| `assistant/.../BacktestTools.java` | What the model may do, and how often |
+| `assistant/.../NumberCheck.java` | Compares the answer with the evidence |
+| `assistant/.../Assistant.java` | One question from start to end |
+
+## 3. One question, step by step
+
+"Why did the market maker lose money at 200 µs?"
+
+1. Spring sends the rules, the question and a description of six tools.
+2. The model answers: *call `get_experiment` with `latency_us = 200`*. It runs nothing itself.
+3. Our method asks the Python API, **writes the table down as evidence**, and returns it.
+4. The model wants the table for 0 µs too, to compare.
+5. Now it answers, as JSON: a text, and a list of figures with their sources.
+6. `NumberCheck` looks up every figure in the evidence.
+
+In the first real run it found the reason you know from M6: prices moved against the market maker after its fills, more than without delay, and fees weren't the cause, because they were rebates.
+
+## 4. Why a prompt isn't enough
+
+The prompt says "never use numbers from memory". That's a request, not a guarantee. So the model must name for each number a **field** and a **source**, and code checks it:
+
+```
+{ field: net_profit, value: -1010.44, source: maker_runs }
+        ↓ look only in that field, of that table, from this question
+   -1010.438   → rounded the same way → found
+```
+
+**Why not look for the number anywhere?** One table has hundreds of numbers. An invented 0.12 would match something by luck. Field and source make luck unlikely.
+
+Then the text is read. Each number in it must be a figure that was found, or a setting like "200 µs". In a test with a scripted model, "about $430 came from the open" was flagged. No tool had said it.
+
+**What it can't see:** meaning. "MSFT *earned* $1,010" passes, because the number exists. So the page shows the figures beside the answer, with their signs.
+
+## 5. Mistakes go to the model, failures to you
+
+| What happened | Who is told | Why |
+|---|---|---|
+| Unknown stock, wrong filter | The model | It can correct itself |
+| Python API is down | You | The model can't fix it, and would invent an excuse |
+| 8 tool calls used | The model: "answer with what you have" | It may still have enough |
+| It keeps calling anyway | You | Stop paying for a loop |
+
+In Spring terms: the first is a 400, the second a 503.
+
+## 6. What Spring AI hides
+
+In your On-Call Copilot you wrote the loop by hand: call the model, look for tool requests, run them, add the results, repeat. Here it's one call:
+
+```java
+client.prompt().user(question).tools(tools).call().responseEntity(AnswerWithEvidence.class, ...)
+```
+
+| By hand | In Spring AI |
+|---|---|
+| JSON description of each tool | Made from `@Tool` and the method's parameters |
+| The `while` loop | `ToolCallingAdvisor` |
+| Finding and calling the method | `ToolCallingManager` |
+| Reading the JSON answer, asking again if it's broken | `responseEntity` with `validateSchema` |
+
+**What you lose is sight.** Four things surprised me, and none was visible in our own code: tools run only if the model's options say it can use them; a failed call is retried up to ten times, with growing pauses; our timeout for the Python API would also have cut off a slow local model; and the model's earlier reasoning is sent back, which Groq refuses.
+
+## 7. The bug that looked like a wrong key
+
+Google said: *API key not valid*. The easy conclusion is that the key was pasted badly. But the same key worked when sent directly to Google. So the app was sending something else. A small listener on the Mac compared the two without printing them: **different, 33 characters long**.
+
+33 is the length of `${spring.ai.google.genai.api-key}`. The setting's *name* was sent instead of its value, because Spring made that object too early, before it could fill in placeholders.
+
+All tests were green. The fake Gemini in my tests **never looked at the key**.
+
+**The lesson:** a fake only tests what it checks. It checks the key now. And before blaming the input, look at what's really sent.
+
+## 8. Two models, never mixed
+
+If Gemini fails, Groq starts the question **again from the beginning**, with new tools and empty evidence. Continuing halfway would give an answer that rests on two models, and nobody could say which one was right or wrong.
+
+`gpt-oss-120b` was the first backup. It failed three of three questions: it "called" its final answer as if it were a tool. Qwen answered the same three.
+
+## 9. How it's tested
+
+- **A scripted model** says exactly what the test wants, such as calling tools forever. Real models are too moody for a test.
+- **Real HTTP** to fake servers, so timeouts and errors are real ones.
+- **Tests never see your keys.** The build removes them, so a test can't cost money.
+- **42 planted bugs.** 41 were caught. The last one showed that a precaution of mine did nothing, so it's gone.
+
+## 10. What it doesn't do
+
+- **It can't judge explanations.** Real numbers can support a wrong story, as with Tesla.
+- **It remembers nothing** between questions.
+- **Free quotas are small.** In December 2026: 20 requests a day for `gemini-helium`, about seven questions.
+- **The score is of one day.** Models change, and so do their answers.
+
+## 11. Study questions (with answers)
+
+**Q1. Who runs the backtest: the model or your code?**
+<details><summary>Answer</summary>
+
+Your code. The model only writes a request with a tool's name and arguments. That's why limits belong in the tools: the model can't get around them.
+</details>
+
+**Q2. The prompt forbids invented numbers. Why check as well?**
+<details><summary>Answer</summary>
+
+A prompt makes them rarer, not impossible. Code finds those that remain, and counts them.
+</details>
+
+**Q3. Why must a figure name its field and source?**
+<details><summary>Answer</summary>
+
+Otherwise any number in hundreds could match by luck. It also catches a real number given to the wrong run.
+</details>
+
+**Q4. The answer says "MSFT earned $1,010". The real value is −1,010.44. What happens?**
+<details><summary>Answer</summary>
+
+If the figure is listed as −1010.44, the check passes: text writes "lost $1,010" without a sign, so signs in the text can't be compared. The table beside it shows the minus. If the figure itself is listed as +1010, it's flagged.
+</details>
+
+**Q5. Why does `compare_runs` do the subtraction?**
+<details><summary>Answer</summary>
+
+Models make mistakes in arithmetic, and a number that they worked out has no source. The tool's difference has one.
+</details>
+
+**Q6. Why is a run's id made from its settings?**
+<details><summary>Answer</summary>
+
+Asking twice gives the same run, not a second one. And from an id in an old answer you can always find the settings and results.
+</details>
+
+**Q7. The Tesla answer passed the check. Why was it still a bad answer?**
+<details><summary>Answer</summary>
+
+It came from naive fills, and didn't say so. The number was real; what it stood for was missing.
+</details>
+
+**Q8. All tests passed, and the first real call failed. What was missing?**
+<details><summary>Answer</summary>
+
+The fake server accepted any key. A fake is only as strict as you make it, so one real call is still needed at the end.
 </details>
 
 ---
