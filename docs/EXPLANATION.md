@@ -31,7 +31,7 @@ flowchart TB
     PAR --> BT["Backtester: queue position and latency (M4)"]
     BT --> PY["Python: strategies and reports (M5)"]
     PY --> MM["Market maker experiment (M6)"]
-    MM -.-> ML["ML signal (M7)"]
+    MM --> ML["ML signal (M7)"]
     ML -.-> AI["Spring AI assistant (M8)"]
 ```
 
@@ -46,7 +46,8 @@ Solid arrows are built; dotted ones are planned.
 | M4 Backtester | Would my order really have filled? | Done |
 | M5 Python | Can I write a strategy in Python, and judge it fairly? | Done |
 | M6 Market maker | How much does a naive backtest overstate? | Done |
-| M7 and M8 | ML signal, assistant | Planned |
+| M7 ML signal | Can the next price move be predicted, and does it pay? | Done |
+| M8 | Assistant | Planned |
 
 **The layering rule.** Each layer knows only the one below it. The parser has never heard of an order book; the order
 book has never heard of ITCH. `BookBuilder` is the only piece that knows both. That is why the book can be tested with
@@ -1410,6 +1411,170 @@ This doesn't show that. Two simple makers lost on one day, at one exchange, with
 
 ---
 
+# M7: Predicting the next half second
+
+**Status:** done (2026-12-29). 169 C++ and 82 Python tests.
+
+## 0. Words you need first
+
+| Term | Meaning |
+|---|---|
+| **feature** | A number known now, given to a model |
+| **label** | The right answer, known only later |
+| **baseline** | A lazy model to beat: here, "it's usually no change" |
+| **log loss** | Punishes confident wrong answers. Lower is better |
+| **out of sample** | Judged on data the model never saw |
+| **leakage** | The model learned something it couldn't have known |
+| **oracle** | A cheat that knows the future, used to see what's possible |
+
+The [M7 prerequisites](prerequisites) explain each from zero.
+
+## 1. The result
+
+- **Predictable? Yes.** On MSFT, 74% of the moves in an unseen afternoon were called correctly.
+- **LightGBM better than logistic regression? No clear winner.**
+- **More profit? Not proven.** The gains are smaller than two standard errors, and every run still loses.
+
+The full write-up is Part 2 of [FINDINGS.md](../python/research/FINDINGS.md).
+
+## 2. The parts
+
+```mermaid
+flowchart TB
+    EV["Events of one stock"] --> FE["features.cpp: one row every 100 ms"]
+    FE --> DS["dataset.py: adds the label, splits by time"]
+    DS --> MO["models.py: baseline, logistic, LightGBM"]
+    MO --> EVAL["evaluate.py: scores on the afternoon"]
+    MO --> SIG["Signal: times and predicted cents"]
+    SIG --> AS["AvellanedaStoikov: moves its centre price, 50 µs later"]
+    AS --> ST["study.py: tables and chart"]
+    EVAL --> ST
+```
+
+| File | Job |
+|---|---|
+| `engine/signal/features` | Turns the book and trades into numbers |
+| `python/research/ml/dataset.py` | Label, split, Parquet files |
+| `python/research/ml/models.py` | Three models with the same methods |
+| `python/research/ml/evaluate.py` | Log loss, direction, and how sure we are |
+| `python/research/ml/study.py` | Runs everything (`make signal`) |
+
+## 3. Features: strictly before
+
+A row for 13:00:00.0 knows every event **before** that nanosecond, and none at it. The line that decides:
+
+```cpp
+for (; event != events.end() && time_of(*event) < now; ++event) {
+```
+
+`<=` there would be a leak of one nanosecond. It sounds harmless, but the strategy might not have received that event yet.
+
+**Sums that never drift.** "Order flow of the last second" is a queue of changes and a running sum: add the new ones, subtract the old. With `double`, each step rounds, and after millions of steps the sum is slightly wrong. These are whole shares in `int64_t`, so it's always exact. In Java you'd use an `ArrayDeque<Entry>` and a `long`.
+
+## 4. The label is made somewhere else
+
+C++ produces the features. Python adds the label by looking five rows ahead. So the feature code **has no future to look at**, just as M4's strategies had none.
+
+## 5. Giving the prediction to the strategy
+
+The plan was to run the models inside C++. There's a simpler way that's just as honest:
+
+1. The prediction for 13:00:00.000000 uses data from before that moment.
+2. With a delay of 50 µs, the strategy has that data at 13:00:00.000050.
+3. So it's told the prediction then, not earlier.
+
+A test proves that it's the same: a strategy looks at **its own delayed book** at each of those moments and compares it with the features. They match, thousands of times. Now any model works, without a line of C++.
+
+## 6. Why accuracy is useless here
+
+MSFT's price stays put in 85.3% of the half seconds.
+
+| | Accuracy | Log loss | Direction, when it moved |
+|---|---|---|---|
+| Always "no change" | 85.3% | 0.588 | no idea |
+| Logistic | 85.3% | **0.477** | **74%** |
+
+Same accuracy, very different models. Even with a strong signal, "no change" is usually still the likeliest answer. The knowledge is in the probabilities.
+
+## 7. The bug that looked like a finding
+
+In the first run, LightGBM was *worse than the lazy baseline* on nearly every stock. It would have made a neat story: "simple beats complex".
+
+But logistic regression found a strong signal in the same data. A model that can express more shouldn't find nothing. So I checked how it had trained: **one tree**, where it should have used about a hundred.
+
+LightGBM adds trees until a check on separate data stops improving. I had passed labels −1, 0, 1. It translates them to 0, 1, 2 for training, but in version 4.7 not for that check. So it was marked against the wrong answers: it reported a loss of 1.64, and the real one was 0.66.
+
+**The lesson:** be as suspicious of a bad result as of a good one. A test now compares the reported loss with one worked out by hand.
+
+## 8. Why a right prediction earns so little
+
+![Profit with and without a signal](images/signal_profit.png)
+
+**The prediction is smaller than a tick.** On MSFT it's worth 0.06 cents on average, and a quote moves by a whole cent. It's like knowing that a 100-rupee note will be worth 100.06: true, and hard to use.
+
+**It's also late.** The harm after a fill mostly happens within 10 ms. Our samples are 50 ms old on average.
+
+The grey bar is the **oracle**, which knows the real future. It turns AAPL's loss of $693 into a profit of $1,209. Without that bar you couldn't tell "the signal is weak" from "the wiring is broken".
+
+## 9. How it's tested
+
+- **By hand:** the lesson's order flow example, and a small market with every feature worked out.
+- **The future is replaced:** two markets are equal up to a moment and different from that very nanosecond. All earlier rows must match exactly.
+- **The same numbers two ways:** ten windows of 100 ms must add up to the one-second window.
+- **26 planted bugs.** One got through: comparing a run with another *stock's* run. My test had only one stock. It's caught now.
+
+## 10. What it doesn't show
+
+- **One afternoon.** INTC's +$55 ± 31 could be real or luck.
+- **The model takes no time to compute.**
+- **One way to use the signal.** Cancelling when it turns against us wasn't tried.
+
+## 11. Study questions (with answers)
+
+**Q1. All three models have 85.3% accuracy on MSFT. Are they equally good?**
+<details><summary>Answer</summary>
+
+No. "No change" is nearly always the likeliest answer, so all say it. Log loss and direction show the difference.
+</details>
+
+**Q2. Why must a feature use events before the moment, and not at it?**
+<details><summary>Answer</summary>
+
+An event with the same time stamp may not have reached the strategy when the prediction does. Then the prediction would know more than the strategy could.
+</details>
+
+**Q3. Why is there a gap between training and test?**
+<details><summary>Answer</summary>
+
+Labels look 500 ms ahead and features 10 s back. Without a gap, both parts would share some of the same moments.
+</details>
+
+**Q4. Why is time of day not used by the models?**
+<details><summary>Answer</summary>
+
+They learn from the morning. Afternoon times never occur there, so a weight on time would be stretched to values it has never seen.
+</details>
+
+**Q5. What's the oracle for, if it cheats?**
+<details><summary>Answer</summary>
+
+It shows the most a signal could earn, and that predictions really reach the quotes. If even the oracle didn't help, the wiring would be suspect.
+</details>
+
+**Q6. The error counts minutes, not rows. Why?**
+<details><summary>Answer</summary>
+
+Neighbouring rows look at almost the same half second, so 105,000 rows aren't 105,000 pieces of evidence. Counting them all would make the result look far too certain.
+</details>
+
+**Q7. k = 4 looks best on MSFT. Why not use it?**
+<details><summary>Answer</summary>
+
+It was chosen after seeing the result, on the same afternoon. AAPL gets clearly worse with it. To choose k, use other days, and then test on a new one.
+</details>
+
+---
+
 # Glossary
 
 | Term | Meaning |
@@ -1431,6 +1596,8 @@ This doesn't show that. Two simple makers lost on one day, at one exchange, with
 | **look-ahead** | Using information before it could have been known |
 | **maker / taker** | The side that was waiting / the side that traded on arrival |
 | **mark-out** | How far the mid moved in our favour some time after a fill |
+| **leakage** | A model learned something it couldn't have known at the time |
+| **log loss** | A score for probabilities that punishes confident mistakes. Lower is better |
 | **market maker** | A trader who quotes both sides and hopes to earn the spread |
 | **pool** | A block of memory handed out in equal slots, avoiding the heap |
 | **quote** | A bid or offer that a market maker keeps in the market |

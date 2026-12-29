@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
+#include <stdexcept>
+#include <utility>
 
 namespace lobsim::backtest {
 
@@ -122,7 +125,58 @@ ModelQuotes model_quotes(double mid, double lots, double gamma, double variance,
     return {.bid = centre - half_spread, .ask = centre + half_spread};
 }
 
+AvellanedaStoikov::AvellanedaStoikov(const MakerSettings& settings, double gamma,
+                                     std::chrono::seconds window,
+                                     std::shared_ptr<const Signal> signal)
+    : MarketMaker(settings), gamma_(gamma), window_(window), signal_(std::move(signal)) {
+    if (signal_ == nullptr) {
+        return;
+    }
+    if (signal_->times.size() != signal_->moves.size()) {
+        throw std::invalid_argument("a signal needs one move for each time");
+    }
+    if (std::ranges::adjacent_find(signal_->times, std::greater_equal{}) != signal_->times.end()) {
+        throw std::invalid_argument("the times of a signal must rise");
+    }
+    if (signal_->delay < std::chrono::nanoseconds{0}) {
+        throw std::invalid_argument("a signal can't arrive before its data");
+    }
+    if (!std::ranges::all_of(signal_->moves, [](double move) { return std::isfinite(move); })) {
+        throw std::invalid_argument("the moves of a signal must be finite");
+    }
+}
+
+Timestamp AvellanedaStoikov::arrival(std::size_t prediction) const {
+    return Timestamp{signal_->times[prediction].ns +
+                     static_cast<std::uint64_t>(signal_->delay.count())};
+}
+
+void AvellanedaStoikov::on_start(OrderGateway& gateway, const BookView& book) {
+    MarketMaker::on_start(gateway, book);
+    if (signal_ != nullptr && !signal_->times.empty()) {
+        gateway.set_timer(arrival(0));
+    }
+}
+
+void AvellanedaStoikov::on_timer(Timestamp now) {
+    // Each prediction has its own timer. If the timer of the base class is due at the same
+    // moment, there are two calls, and it doesn't matter which one gets which.
+    const bool predicted = signal_ != nullptr && next_prediction_ < signal_->times.size() &&
+                           now >= arrival(next_prediction_);
+    if (!predicted) {
+        MarketMaker::on_timer(now);
+        return;
+    }
+    expected_move_ = signal_->moves[next_prediction_++];
+    if (next_prediction_ < signal_->times.size()) {
+        gateway().set_timer(arrival(next_prediction_));
+    }
+    requote(now);
+}
+
 void AvellanedaStoikov::forget() {
+    next_prediction_ = 0;
+    expected_move_ = 0;
     last_twice_mid_.reset();
     seconds_.clear();
     sum_ = Second{};
@@ -160,7 +214,7 @@ MarketMaker::Targets AvellanedaStoikov::targets(const BookView& book, Timestamp 
     constexpr double kTwoCents = 2 * kTick;
     const auto count = static_cast<double>(seconds_.size());
     const ModelQuotes model =
-        model_quotes(static_cast<double>((*best_bid + *best_ask).raw) / kTwoCents,
+        model_quotes(static_cast<double>((*best_bid + *best_ask).raw) / kTwoCents + expected_move_,
                      static_cast<double>(position) / settings().qty, gamma_,
                      static_cast<double>(sum_.squared_change) / (count * kTwoCents * kTwoCents),
                      static_cast<double>(settings().end.ns - now.ns) / static_cast<double>(kSecond),

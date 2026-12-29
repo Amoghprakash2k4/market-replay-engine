@@ -3,7 +3,9 @@
 #include <chrono>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <optional>
+#include <vector>
 
 #include "backtest/strategy.hpp"
 
@@ -43,6 +45,9 @@ protected:
     virtual void forget() {}
     [[nodiscard]] virtual std::chrono::seconds warm_up() const { return std::chrono::seconds{0}; }
     [[nodiscard]] const MakerSettings& settings() const { return settings_; }
+    [[nodiscard]] OrderGateway& gateway() const { return *gateway_; }
+    // Moves the quotes if their targets have changed.
+    void requote(Timestamp now) { on_book_update(*book_, now); }
 
 private:
     struct Working {
@@ -86,12 +91,25 @@ struct ModelQuotes {
 [[nodiscard]] ModelQuotes model_quotes(double mid, double lots, double gamma, double variance,
                                        double seconds_left, double usual_half_spread);
 
+// Predictions of where the mid goes next, worked out beforehand from the market data.
+// The one for `times[i]` may use only events before that moment. The strategy is given it
+// `delay` later, which must be at least the data latency: earlier would be cheating.
+struct Signal {
+    std::vector<Timestamp> times;  // Rising.
+    std::vector<double> moves;     // Expected change of the mid, in cents.
+    std::chrono::nanoseconds delay{0};
+};
+
 // Quotes around a price that leans away from what it holds, further apart when the
-// market is wild. Variance and usual spread are averages over the last `window`.
+// market is wild. Variance and usual spread are averages over the last `window`. With a
+// signal, the price moves by what the latest prediction says.
 class AvellanedaStoikov : public MarketMaker {
 public:
-    AvellanedaStoikov(const MakerSettings& settings, double gamma, std::chrono::seconds window)
-        : MarketMaker(settings), gamma_(gamma), window_(window) {}
+    AvellanedaStoikov(const MakerSettings& settings, double gamma, std::chrono::seconds window,
+                      std::shared_ptr<const Signal> signal = nullptr);
+
+    void on_start(OrderGateway& gateway, const BookView& book) override;
+    void on_timer(Timestamp now) override;
 
 protected:
     [[nodiscard]] Targets targets(const BookView& book, Timestamp now,
@@ -106,8 +124,13 @@ private:
         std::int64_t spread = 0;
     };
 
+    [[nodiscard]] Timestamp arrival(std::size_t prediction) const;
+
     double gamma_;
     std::chrono::seconds window_;
+    std::shared_ptr<const Signal> signal_;
+    std::size_t next_prediction_ = 0;
+    double expected_move_ = 0;
     std::optional<Price> last_twice_mid_;
     std::deque<Second> seconds_;
     // Sums over `seconds_`. Whole numbers, so they never drift.

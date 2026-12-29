@@ -3,8 +3,8 @@
 Likely questions about this project, with answers written the way you'd say them. Say the **bold sentence** first; add the
 rest if they dig.
 
-**Status: Milestones 0 to 6.** Only claim what's built. The parser, order book, validation, the fast book, the backtester, the Python layer and the market maker experiment exist. ML and
-the assistant don't yet. Sections for them are added as they're finished.
+**Status: Milestones 0 to 7.** Only claim what's built. The parser, order book, validation, the fast book, the backtester, the Python layer, the market maker experiment and the ML signal exist. The
+assistant doesn't yet. Sections for them are added as they're finished.
 
 ---
 
@@ -51,6 +51,8 @@ measurable, on real data.
 | Market maker, INTC, naive / queue-aware | +$606 / −$38, gap 644 ± 102 |
 | The same for MSFT | +$485 / −$232, gap 717 ± 138 |
 | Pairs where naive looks better per share | 40 of 40 |
+| MSFT moves called correctly, unseen afternoon | 74% |
+| Best proven gain in profit from the signal | none: all under 2 standard errors |
 | Machine | Apple M3 Pro, 18 GB |
 
 ---
@@ -264,6 +266,28 @@ order arrives that would have matched it.
 
 ---
 
+# The ML signal
+
+## "Can you predict prices?"
+**Half a second ahead, a little.** On an afternoon the models never saw, they called 74% of Microsoft's moves correctly. Most of it comes from the imbalance: when far more shares wait to buy than to sell, the price usually goes up next.
+
+## "So it makes money?"
+**Not that I can prove.** The gains were under two standard errors. The prediction is worth 0.06 cents on average, and quotes move in whole cents. It's also 50 ms old on average, while most of the harm after a fill happens within 10.
+
+## "Which model was best?"
+**No clear winner.** LightGBM was slightly better on two stocks and worse on two. I'd take logistic regression, because I can explain every weight.
+
+## "How do you know there's no leakage?"
+**The feature code never has the future.** Labels are made in a different place. A test replaces everything after a moment and checks that no earlier feature changes. I split by time with a gap, and predictions reach the strategy only after the data delay. I also made leaks on purpose, to see what they look like.
+
+## "Why not report accuracy?"
+**Because it's 85% for a model that knows nothing.** The price usually doesn't move in half a second. I use log loss, and direction when it did move.
+
+## "Tell me about a result you didn't believe."
+**LightGBM first came out worse than guessing.** Logistic regression found a strong signal in the same data, so that made no sense. It had kept one tree: the library checked its progress against wrongly numbered labels. The loss it reported and the one I calculated didn't match. I fixed the labels and added a test for exactly that.
+
+---
+
 # Behavioural
 
 ## "Did you use AI tools?"
@@ -273,7 +297,7 @@ order arrives that would have matched it.
 **Look at the real data before writing the checks.** I'd have found out about halts and displayed prices before they looked like bugs.
 
 ## "What's missing?"
-**More days.** It's one quiet day from one exchange. I'd want a busy day as well, and a signal, which is the next milestone.
+**More days.** It's one quiet day from one exchange. I'd want several, busy ones too: to test the signal's gain, and to choose its strength on other days than I test on.
 
 ---
 

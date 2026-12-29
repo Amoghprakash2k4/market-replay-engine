@@ -11,8 +11,8 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M4 | Backtester with queue-aware fills | ✅ 2026-12-27 | `b21f8ae` |
 | M5 | Python bindings and metrics | ✅ 2026-12-28 | `d285154` |
 | M6 | Market maker: naive vs realistic fills | ✅ 2026-12-28 | `acfd25e` |
-| **M7** | **ML signal from order book features** | **next** | |
-| M8 | Spring AI research assistant | planned | |
+| M7 | ML signal from order book features | ✅ 2026-12-29 | not committed yet |
+| **M8** | **Spring AI research assistant** | **next** | |
 | M9 | README, reproducibility, interview prep | planned | |
 
 The rule: a milestone starts only when every "done when" check of the previous one passes. The full tasks for each are in
@@ -110,8 +110,19 @@ on Ubuntu, and the Python tests also under ASan on the Mac.
 
 **Planted bugs:** 22. Four got through and needed new tests. All are caught now. 157 C++ and 65 Python tests.
 
-## M7: ML signal
+## M7: ML signal ✅
+
 **Done when:** out-of-sample results for 3 models, P&L with and without the signal, and an explanation of what leakage would look like.
+
+**Result:** on an unseen afternoon, logistic regression and LightGBM both beat the baseline clearly on four of five stocks (MSFT: 74% of moves called correctly). Neither is clearly the better one. As a signal for the market maker, no gain reaches two standard errors. [FINDINGS, Part 2](python/research/FINDINGS.md).
+
+**Decided first:** hours, features, model settings and the signal's strength were fixed before any result was seen.
+
+**Found on the way:** the first run showed LightGBM losing to the baseline. Its stopping check was using wrong labels, because of a fault in version 4.7. Fixed, with a test.
+
+**Leaks made on purpose:** a feature that is 500 ms late calls 98% of MSFT's moves; the true future turns AAPL's loss into a profit.
+
+**Planted bugs:** 26. One got through and needed a new test. 169 C++ and 82 Python tests.
 
 ## M8: Spring AI assistant
 **Done when:** "why did the market maker lose money at 200 µs?" returns an answer citing real runs, and the 20-question evaluation is recorded.

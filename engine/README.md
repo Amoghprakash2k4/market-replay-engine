@@ -24,6 +24,7 @@ here: `#include "common/price.hpp"`.
   - `strategy.hpp`: the interface a strategy implements, and all it may see or do
   - `strategies`: three simple strategies for testing. `market_maker`: the two in the experiment
   - `market_event`: one stock's day, loaded into memory. `results`: CSV files
+- `signal/`: `features`, what the book and trades looked like every 100 ms, for predicting the next move
 
-Prices are integers in units of 1/10000 dollar. Floating point is not used for
-prices or quantities anywhere in the engine.
+Prices are integers in units of 1/10000 dollar. Prices and quantities are never
+floating point; the market maker's formula and the features are.

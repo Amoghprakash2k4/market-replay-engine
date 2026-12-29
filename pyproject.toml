@@ -10,7 +10,8 @@ requires-python = ">=3.12"
 dependencies = ["numpy>=2.1", "pandas>=3.0", "matplotlib>=3.10"]
 
 [project.optional-dependencies]
-dev = ["pytest>=9", "ruff"]
+ml = ["scikit-learn>=1.7", "lightgbm>=4.7", "pyarrow>=21"]
+dev = ["lobsim[ml]", "pytest>=9", "ruff"]
 
 [tool.scikit-build]
 cmake.version = ">=3.25"

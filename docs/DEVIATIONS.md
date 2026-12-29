@@ -22,6 +22,8 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | D14 | k and a session-long volatility as model inputs | Both measured over the last five minutes | One rule for every stock, nothing to tune |
 | D15 | Parallel processes for the grid | Threads | C++ strategies don't need the GIL |
 | D16 | `research/FINDINGS.md` | `python/research/FINDINGS.md` | It sits beside the code that produces it |
+| D17 | Features exported as Parquet from C++ | C++ makes the arrays, Python writes the files | Parquet in C++ needs a very large library |
+| D18 | Time of day as a model input | Exported, not used | Afternoon times never occur in the morning's training data |
 
 ## Known limits
 
@@ -44,7 +46,10 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | L15 | The Sharpe error assumes that minutes are independent | The true error may be larger |
 | L16 | The Python module is tested under ASan by hand on the Mac, not in CI | A memory error on Linux only could be missed |
 | L17 | The error of a difference assumes independent minutes, and covers this day only | It says nothing about other days |
-| L18 | The market makers use one exchange, no signals and typical fees | The experiment measures the backtest's error, not whether market making pays |
+| L18 | The market makers use one exchange and typical fees | The experiment measures the backtest's error, not whether market making pays |
+| L19 | A prediction takes no time to compute | Slightly too kind to the signal, most of all to LightGBM |
+| L20 | Predictions come every 100 ms, so they are 50 ms old on average | Most of the harm after a fill happens within 10 ms |
+| L21 | After a cancel, the market maker sends its new quote at the next book update or whole second | A little slower than a real one, in all runs alike. Changing it would change the numbers of M6 |
 
 ## Shortcuts in the code
 

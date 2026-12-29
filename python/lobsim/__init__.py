@@ -42,7 +42,7 @@ __all__ = [
     "CancelRule", "Config", "CppAvellanedaStoikov", "CppFollowBid", "CppJoinBestBid",
     "CppQuoteBest", "Day", "Fill", "FillModel",
     "FillReason", "Liquidity", "MarketTrade", "OpenOrder", "OrderGateway", "OrderStatus",
-    "Result", "Side", "Strategy", "at", "mid_prices", "price", "run",
+    "Result", "Side", "Strategy", "at", "features", "mid_prices", "price", "run",
 ]  # fmt: skip
 
 PRICE_SCALE = 10_000
@@ -108,6 +108,14 @@ def mid_prices(day: Day) -> pd.DataFrame:
     """
     time_ns, twice_mid = day._mids()
     return pd.DataFrame({"time_ns": time_ns, "twice_mid": twice_mid})
+
+
+def features(day: Day, start: int, end: int, interval: int = 100 * MILLISECOND) -> pd.DataFrame:
+    """What the market looked like at each moment, from events before it: see features.hpp.
+
+    Rows where `valid` is False have no features. There is nothing about the future here.
+    """
+    return pd.DataFrame(day._features(start, end, interval))
 
 
 def _table(columns: dict[str, np.ndarray], **enums) -> pd.DataFrame:

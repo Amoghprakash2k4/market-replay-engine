@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
+#include <memory>
 #include <random>
 #include <string>
 
@@ -243,6 +245,45 @@ TEST(AvellanedaStoikov, NeverQuotesAtTheOtherSide) {
             EXPECT_EQ(lowest_ask, Market::cents(1001));
         }
     }
+}
+
+// Bid 1000, ask 1003. Expecting a rise of one cent moves both quotes up by one, when the
+// prediction has arrived and not before; an expected fall moves them down.
+TEST(AvellanedaStoikov, FollowsItsSignalWhenItArrives) {
+    Market market;
+    market.add(10, 1, kBuy, 1000, 100).add(20, 2, kSell, 1003, 100).system(90 * kSecond, 'M');
+    const std::uint64_t up = 30 * kSecond + kSecond / 2;
+    const auto signal =
+        std::make_shared<const Signal>(Signal{.times = {Timestamp{up}, Timestamp{up + 3 * kSecond}},
+                                              .moves = {1.0, -1.0},
+                                              .delay = std::chrono::nanoseconds{700}});
+    const MakerSettings settings{.start = Timestamp{20 * kSecond}, .end = Timestamp{80 * kSecond}};
+    AvellanedaStoikov maker{settings, 1e-9, 10s, signal};
+    for (int run = 0; run < 2; ++run) {  // A second run must start from the first prediction.
+        const RunResult result = run_backtest({}, market.events(), maker);
+        EXPECT_EQ(orders_of(result),
+                  (std::vector<std::string>{"buy 1000 cancelled", "sell 1003 cancelled",
+                                            "buy 1001 cancelled", "sell 1004 cancelled",
+                                            "buy 999 cancelled", "sell 1002 cancelled"}));
+        // The old quote is cancelled at once. The new one follows at the next book update
+        // or whole second, as always.
+        EXPECT_EQ(result.orders.at(0).finished.ns, up + 700);
+        EXPECT_EQ(result.orders.at(2).finished.ns, up + 3 * kSecond + 700);
+    }
+}
+
+TEST(AvellanedaStoikov, RejectsABadSignal) {
+    const auto make = [](Signal signal) {
+        const AvellanedaStoikov maker{{}, 1, 1s, std::make_shared<const Signal>(std::move(signal))};
+    };
+    const std::vector<Timestamp> times{Timestamp{1}, Timestamp{2}};
+    EXPECT_NO_THROW(make({.times = times, .moves = {0, 0}}));
+    EXPECT_THROW(make({.times = times, .moves = {0}}), std::invalid_argument);
+    EXPECT_THROW(make({.times = {Timestamp{2}, Timestamp{2}}, .moves = {0, 0}}),
+                 std::invalid_argument);
+    EXPECT_THROW(make({.times = times, .moves = {0, std::nan("")}}), std::invalid_argument);
+    EXPECT_THROW(make({.times = times, .moves = {0, 0}, .delay = std::chrono::nanoseconds{-1}}),
+                 std::invalid_argument);
 }
 
 // Long 100, the model asks less than it would holding nothing, so it sells sooner.

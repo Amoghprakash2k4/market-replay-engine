@@ -118,15 +118,40 @@ def model_quotes(mid, lots, gamma, variance, seconds_left, usual_half_spread):
 
 
 class AvellanedaStoikov(MarketMaker):
-    def __init__(self, start, end, gamma, window=300, **settings):
+    """signal: (times, moves), the change of the mid in cents predicted at each time, from
+    events before it. The strategy is given each one signal_delay_ns later. That must be at
+    least the data latency: earlier would be cheating."""
+
+    def __init__(self, start, end, gamma, window=300, signal=None, signal_delay_ns=0, **settings):
         super().__init__(start, end, **settings)
         self.gamma, self.warm_up = gamma, window
+        times, moves = signal if signal is not None else ((), ())
+        self.predictions = [
+            (int(t) + signal_delay_ns, float(m)) for t, m in zip(times, moves, strict=True)
+        ]
 
     def on_start(self, gateway, book):
         self.last = None
         self.seconds = deque()  # (squared change of twice the mid, spread) of each second
         self.squares = self.spreads = 0  # Their sums. Whole numbers, so they never drift.
+        self.expected_move = 0.0
+        self.next_prediction = 0
         super().on_start(gateway, book)
+        self.wait_for_prediction()
+
+    def wait_for_prediction(self):
+        if self.next_prediction < len(self.predictions):
+            self.gateway.set_timer(self.predictions[self.next_prediction][0])
+
+    def on_timer(self, now):
+        i = self.next_prediction
+        if i < len(self.predictions) and now >= self.predictions[i][0]:
+            self.expected_move = self.predictions[i][1]
+            self.next_prediction += 1
+            self.wait_for_prediction()
+            self.on_book_update(self.book, now)
+        else:
+            super().on_timer(now)
 
     def observe(self, book):
         bid, ask = book.best_bid, book.best_ask
@@ -148,7 +173,7 @@ class AvellanedaStoikov(MarketMaker):
             return None, None
         two_cents, count = 2 * TICK, len(self.seconds)
         bid, ask = model_quotes(
-            mid=(best_bid + best_ask) / two_cents,
+            mid=(best_bid + best_ask) / two_cents + self.expected_move,
             lots=self.position / self.qty,
             gamma=self.gamma,
             variance=self.squares / (count * two_cents * two_cents),

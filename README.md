@@ -8,8 +8,8 @@ queue-position-aware fills and a latency model.
 behind everyone who got there first. Rebuilding the exact book makes it possible to know who was ahead, and to measure how much the
 simple assumption overstates profit.
 
-**Status:** Milestones 0 to 6 of 9 are done: the parser, the order book, making it fast, the backtester, Python strategies with reports, and the market maker experiment. The ML signal and
-assistant aren't built yet. See [MILESTONES.md](MILESTONES.md).
+**Status:** Milestones 0 to 7 of 9 are done: the parser, the order book, making it fast, the backtester, Python strategies with reports, the market maker experiment, and the ML signal. The
+assistant isn't built yet. See [MILESTONES.md](MILESTONES.md).
 
 ## The main finding
 
@@ -24,6 +24,9 @@ The same market maker, on the same day, without delay. Only the rule for fills d
 the same way: [FINDINGS.md](python/research/FINDINGS.md) has the full story, including where it doesn't fit.
 
 ![Profit after fees by stock, strategy, fill model and delay](docs/images/maker_profit.png)
+
+**Can the next move be predicted?** Yes, but that isn't the same as earning money. Models trained on the morning called the direction of 74% of MSFT's moves in an afternoon they had never seen. Given to the market maker, the prediction didn't improve profit by
+more than luck could explain: it's worth about 0.06 cents, and quotes move in whole cents. LightGBM was no clear improvement on logistic regression.
 
 ## Results so far
 
@@ -75,7 +78,8 @@ flowchart LR
     P --> T["Backtester<br/>queue position, latency, fees"]
     T <--> Y["Python strategies<br/>and reports"]
     Y --> M["Market maker<br/>experiment"]
-    M -.-> Z["ML signal, assistant<br/>(Milestones 7 and 8)"]
+    M --> S["ML signal"]
+    S -.-> Z["Assistant<br/>(Milestone 8)"]
 ```
 
 ## A strategy in Python
@@ -112,7 +116,7 @@ print(result.orders)
 | --- | --- |
 | [EXPLANATION.pdf](EXPLANATION.pdf) ([source](docs/EXPLANATION.md)) | How everything works, from scratch, with real examples |
 | [Prerequisites](docs/prerequisites) | A short PDF to read before each milestone, added as the project reaches it |
-| [FINDINGS.md](python/research/FINDINGS.md) | How much a simple backtest overstates a market maker, and why |
+| [FINDINGS.md](python/research/FINDINGS.md) | How much a simple backtest overstates a market maker, and whether predicting the price helps |
 | [DESIGN.md](docs/DESIGN.md) | Why it's built this way, and what was rejected |
 | [DEVIATIONS.md](docs/DEVIATIONS.md) | Known limits and departures from the plan |
 | [MILESTONES.md](MILESTONES.md) | What each stage had to prove, and what's next |
@@ -138,6 +142,7 @@ GoogleTest and Google Benchmark.
 | `make replay`| Rebuild and check every order book for the downloaded day     |
 | `make python`| Create `.venv` and install the Python module (3.12+)         |
 | `make python-test` | The same, then the Python tests                        |
+| `make signal` | Train the models and trade on them, about a minute (needs the day) |
 | `make docs`  | Rebuild the PDFs (needs Node 22+, Chrome and internet)       |
 | `make format`| Format the C++ code (needs clang-format)                     |
 
@@ -148,7 +153,7 @@ than the operating system supports. Update the Xcode Command Line Tools.
 
 | Folder       | Contents                                             |
 | ------------ | ---------------------------------------------------- |
-| `engine/`    | C++20 core: `common/`, `itch/`, `book/`, `backtest/` |
+| `engine/`    | C++20 core: `common/`, `itch/`, `book/`, `backtest/`, `signal/` |
 | `tests/`     | GoogleTest unit and property tests                   |
 | `bench/`     | Google Benchmark microbenchmarks                     |
 | `tools/`     | Command-line programs, such as `itch_stats`          |

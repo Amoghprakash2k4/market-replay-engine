@@ -184,8 +184,32 @@ trading resumed at most 100 ms ago.
 ### Taken shares are still not used up
 **Why.** At 10 µs, about 3% or less of the volume on the liquid stocks is taken rather than made. At 200 µs it reaches 15%, so those results are slightly too kind.
 
+## M7
+
+### Predictions are made beforehand and delivered with the data delay
+**Rejected.** Running the models inside the C++ strategy, the earlier idea.
+**Why.** A prediction made from events before t, delivered at t + delay, is what a live model would say, if computing took no time. A test compares the features with the strategy's own delayed book. And any Python model works without new C++.
+
+### Features come from C++, labels from Python
+**Why.** The feature code then has no future to look at by mistake.
+
+### A row knows events before its time, not at it
+**Why.** An event with the same time stamp may not have been delivered yet.
+
+### Time of day is exported but not used
+**Why.** The models learn from the morning. Afternoon values never occur there.
+
+### Strength 1
+**Why.** The prediction is an expected change in cents of the price the quotes are centred on. Others are reported, not chosen.
+
+### "No signal" is a signal of zeros
+**Why.** It then has the same timers, so only the predictions differ.
+
+### LightGBM uses scikit-learn's OpenMP library on macOS
+**Rejected.** Asking everyone to install one with Homebrew. Two copies in one program can clash.
+
 ## Open, to decide later
 
 | When | Question | Leaning towards |
 |---|---|---|
-| M7 | How should a signal reach the strategy: worked out in C++, or passed in from Python? | In C++, so that its delay is simulated too |
+| M8 | How do runs reach the assistant: files, or kept in memory by the API? | Files, so that an answer can always be traced to its run |

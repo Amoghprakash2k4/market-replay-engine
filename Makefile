@@ -1,4 +1,4 @@
-.PHONY: build test bench asan data stats replay python python-test docs format
+.PHONY: build test bench asan data stats replay python python-test signal docs format
 
 build:
 	cmake --preset release
@@ -31,8 +31,16 @@ python:
 	test -d .venv || python3 -m venv .venv
 	.venv/bin/pip install -e '.[dev]'
 
+# LightGBM needs an OpenMP library, which macOS lacks. scikit-learn brings one along. Only
+# for programs started directly: macOS drops the setting on the way through /bin/sh.
+OPENMP = DYLD_FALLBACK_LIBRARY_PATH="$$(ls -d .venv/lib/python3*/site-packages/sklearn/.dylibs 2>/dev/null)"
+
 python-test: python
-	.venv/bin/pytest
+	$(OPENMP) .venv/bin/python -m pytest
+
+# The Milestone 7 study.
+signal: python
+	$(OPENMP) .venv/bin/python -m research.ml.study data/12302019.NASDAQ_ITCH50 out/signal
 
 docs:
 	node scripts/make_pdfs.mjs

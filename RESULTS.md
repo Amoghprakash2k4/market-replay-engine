@@ -105,6 +105,51 @@ Google Benchmark, median of 5: `make bench`.
 - Runs differ by 10 to 20%, so smaller differences are called noise.
 - The first 256 MB, up to just after the open, counts as warm-up for the allocation figure.
 
+## ML signal (Milestone 7)
+
+Measured 2026-12-29. Commit: pending. `make signal`. Models learn from 9:36 to 12:59 and are tested from 13:00 to 15:55, 105,000 moments per stock. Discussion: [FINDINGS.md](python/research/FINDINGS.md), Part 2. All tables: [results/signal](python/research/results/signal).
+
+Log loss on the test, lower is better. The error is one standard error, from 1-minute averages.
+
+| Stock | Baseline | Logistic | LightGBM | Logistic better than baseline by | LightGBM better than logistic by |
+| --- | --- | --- | --- | --- | --- |
+| AAPL | 0.9953 | 0.9183 | 0.9154 | 0.0770 ± 0.0036 | 0.0029 ± 0.0014 |
+| MSFT | 0.5882 | 0.4770 | 0.4710 | 0.1112 ± 0.0038 | 0.0060 ± 0.0010 |
+| INTC | 0.1526 | 0.1214 | 0.1275 | 0.0312 ± 0.0011 | -0.0060 ± 0.0009 |
+| BAC | 0.0786 | 0.0605 | 0.0651 | 0.0182 ± 0.0011 | -0.0047 ± 0.0009 |
+| SIRI | 0.0036 | 0.0043 | 0.0063 | -0.0007 ± 0.0003 | -0.0020 ± 0.0020 |
+
+Accuracy, and the share of real moves whose direction was right:
+
+| Stock | Accuracy: baseline | Logistic | LightGBM | Direction: logistic | LightGBM | Moves over 1 tick | Direction there: logistic | LightGBM |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| AAPL | 61.3% | 61.3% | 60.5% | 60.0% | 60.5% | 13,837 | 60.1% | 62.3% |
+| MSFT | 85.3% | 85.3% | 85.3% | 74.2% | 74.3% | 786 | 73.2% | 74.8% |
+| INTC | 97.5% | 97.5% | 97.5% | 87.2% | 87.3% | 59 | 62.7% | 67.8% |
+| BAC | 98.8% | 98.8% | 98.8% | 94.2% | 94.7% | 23 | 65.2% | 73.9% |
+| SIRI | 99.97% | 99.96% | 99.8% | 35 moves only | | 0 | | |
+
+Market maker on the test afternoon, queue-aware, 50 us, strength 1. Dollars after fees. Gains are against no signal.
+
+| Stock | No signal | Logistic | Gain | LightGBM | Gain | True future (cheating) |
+| --- | --- | --- | --- | --- | --- | --- |
+| AAPL | -693.03 | -652.87 | +40.16 ± 125 | -468.25 | +224.79 ± 148 | +1,208.68 |
+| MSFT | -247.23 | -204.71 | +42.52 ± 64 | -207.86 | +39.37 ± 59 | +536.53 |
+| INTC | -209.41 | -154.16 | +55.25 ± 31 | -151.42 | +57.99 ± 31 | -4.28 |
+| BAC | -44.90 | -86.70 | -41.80 ± 23 | -74.90 | -30.00 ± 21 | -29.44 |
+| SIRI | -11.30 | -8.90 | +2.40 ± 4 | -11.20 | +0.10 ± 1 | -2.40 |
+
+Fill rate and mark-out after 10 ms (cents per share, waiting orders), no signal / logistic / LightGBM:
+
+| Stock | Fill rate | Mark-out |
+| --- | --- | --- |
+| AAPL | 3.7% / 3.2% / 2.7% | -0.51 / -0.51 / -0.52 |
+| MSFT | 23.9% / 23.0% / 21.7% | -0.27 / -0.29 / -0.28 |
+| INTC | 52.2% / 49.6% / 49.3% | -0.33 / -0.32 / -0.33 |
+| BAC | 53.5% / 46.7% / 46.6% | -0.31 / -0.26 / -0.27 |
+
+Not measured: how long a prediction takes to compute, and any other day.
+
 ## Market maker experiment (Milestone 6)
 
 Measured 2026-12-28. Commit: `acfd25e`. `python -m research.experiment FILE OUTPUT`: 80 runs, repeatable to the cent. Settings and discussion: [FINDINGS.md](python/research/FINDINGS.md). All runs: [runs.csv](python/research/results/runs.csv).

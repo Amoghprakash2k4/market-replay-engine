@@ -25,6 +25,7 @@
 #include "backtest/simulator.hpp"
 #include "backtest/strategies.hpp"
 #include "itch/mapped_file.hpp"
+#include "signal/features.hpp"
 
 namespace py = pybind11;
 
@@ -244,6 +245,34 @@ py::dict tables(const RunResult& r) {
                     arg("twice_mid") = r.twice_mid.raw, arg("profit") = r.profit().raw);
 }
 
+py::dict feature_table(const Day& day, std::uint64_t start, std::uint64_t end, I64 interval) {
+    std::vector<signal::FeatureRow> rows;
+    {
+        const py::gil_scoped_release no_gil;
+        rows = signal::extract_features(day.events, Timestamp{start}, Timestamp{end},
+                                        nanoseconds{interval});
+    }
+    using py::arg;
+    using Row = signal::FeatureRow;
+    return py::dict(
+        arg("time_ns") = column<I64>(rows, [](const Row& r) { return r.time.ns; }),
+        arg("valid") = column<bool>(rows, [](const Row& r) { return r.valid; }),
+        arg("twice_mid") = column<I64>(rows, [](const Row& r) { return r.twice_mid.raw; }),
+        arg("imbalance_1") = column<double>(rows, [](const Row& r) { return r.imbalance_1; }),
+        arg("imbalance_3") = column<double>(rows, [](const Row& r) { return r.imbalance_3; }),
+        arg("imbalance_5") = column<double>(rows, [](const Row& r) { return r.imbalance_5; }),
+        arg("ofi_100ms") = column<I64>(rows, [](const Row& r) { return r.ofi_100ms; }),
+        arg("ofi_500ms") = column<I64>(rows, [](const Row& r) { return r.ofi_500ms; }),
+        arg("ofi_1s") = column<I64>(rows, [](const Row& r) { return r.ofi_1s; }),
+        arg("spread_ticks") = column<double>(rows, [](const Row& r) { return r.spread_ticks; }),
+        arg("return_1s") = column<double>(rows, [](const Row& r) { return r.return_1s; }),
+        arg("return_10s") = column<double>(rows, [](const Row& r) { return r.return_10s; }),
+        arg("signed_volume_1s") =
+            column<I64>(rows, [](const Row& r) { return r.signed_volume_1s; }),
+        arg("volatility_10s") =
+            column<double>(rows, [](const Row& r) { return r.volatility_10s; }));
+}
+
 py::dict run(const Day& day, Strategy& strategy, const Config& config) {
     const ActiveRun active{strategy};
     RunResult result;
@@ -321,6 +350,24 @@ void bind_records(const py::module_& m) {
         .def_readonly("filled", &OpenOrder::filled)
         .def_readonly("shares_ahead", &OpenOrder::shares_ahead,
                       "Shares before you in the queue, or None if not known yet.");
+}
+
+// The times and the moves, as two arrays.
+using PySignal = std::pair<py::array_t<I64>, py::array_t<double>>;
+
+std::shared_ptr<const Signal> make_signal(const std::optional<PySignal>& predictions,
+                                          I64 delay_ns) {
+    if (!predictions) {
+        return nullptr;
+    }
+    const auto& [times, moves] = *predictions;
+    auto signal = std::make_shared<Signal>();
+    signal->delay = nanoseconds{delay_ns};
+    for (const I64 time : times.cast<std::vector<I64>>()) {
+        signal->times.push_back(Timestamp{static_cast<std::uint64_t>(time)});
+    }
+    signal->moves = moves.cast<std::vector<double>>();
+    return signal;
 }
 
 void bind_engine(py::module_& m) {
@@ -424,14 +471,16 @@ void bind_engine(py::module_& m) {
              py::arg("requote_ticks") = kDefaults.requote_ticks);
     py::class_<AvellanedaStoikov, Strategy, py::smart_holder>(m, "CppAvellanedaStoikov")
         .def(py::init([settings](std::uint64_t start, std::uint64_t end, double gamma, I64 window,
-                                 Qty qty, I64 max_position, I64 requote_ticks) {
+                                 Qty qty, I64 max_position, I64 requote_ticks,
+                                 const std::optional<PySignal>& predictions, I64 signal_delay_ns) {
                  return std::make_unique<AvellanedaStoikov>(
                      settings(start, end, qty, max_position, requote_ticks), gamma,
-                     std::chrono::seconds{window});
+                     std::chrono::seconds{window}, make_signal(predictions, signal_delay_ns));
              }),
              py::arg("start"), py::arg("end"), py::arg("gamma"), py::arg("window") = 300,
              py::arg("qty") = kDefaults.qty, py::arg("max_position") = kDefaults.max_position,
-             py::arg("requote_ticks") = kDefaults.requote_ticks);
+             py::arg("requote_ticks") = kDefaults.requote_ticks, py::arg("signal") = py::none(),
+             py::arg("signal_delay_ns") = 0);
 
     py::class_<Config>(m, "Config")
         .def(py::init([](FillModel fill_model, CancelRule cancel_rule, I64 data_latency_ns,
@@ -463,6 +512,7 @@ void bind_engine(py::module_& m) {
              py::arg("path"), py::arg("symbol"))
         .def_readonly("symbol", &Day::symbol)
         .def("__len__", [](const Day& d) { return d.events.size(); })
+        .def("_features", &feature_table, py::arg("start"), py::arg("end"), py::arg("interval"))
         .def("_mids", [](const Day& d) {
             std::vector<MidPoint> mids;
             {
