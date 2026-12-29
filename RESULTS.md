@@ -107,7 +107,7 @@ Google Benchmark, median of 5: `make bench`.
 
 ## ML signal (Milestone 7)
 
-Measured 2026-12-29. Commit: pending. `make signal`. Models learn from 9:36 to 12:59 and are tested from 13:00 to 15:55, 105,000 moments per stock. Discussion: [FINDINGS.md](python/research/FINDINGS.md), Part 2. All tables: [results/signal](python/research/results/signal).
+Measured 2026-12-29. Commit: `96d5055`. `make signal`. Models learn from 9:36 to 12:59 and are tested from 13:00 to 15:55, 105,000 moments per stock. Discussion: [FINDINGS.md](python/research/FINDINGS.md), Part 2. All tables: [results/signal](python/research/results/signal).
 
 Log loss on the test, lower is better. The error is one standard error, from 1-minute averages.
 

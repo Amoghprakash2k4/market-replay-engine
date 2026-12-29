@@ -11,8 +11,7 @@ must be able to defend every line in an interview.
 ## Status (2026-12-29)
 - **M0 to M7 done.** 169 C++ tests pass in release and under ASan + UBSan, and 82 Python tests. Numbers are in [RESULTS.md](RESULTS.md).
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
-- M4 is commit `b21f8ae`, M5 is `d285154`, M6 is `acfd25e`. All are pushed. For a new milestone, write "pending" where its hash belongs until it is committed.
-- M7 isn't committed until the owner asks.
+- M4 is commit `b21f8ae`, M5 is `d285154`, M6 is `acfd25e`, M7 is `96d5055`. All are pushed. For a new milestone, write "pending" where its hash belongs until it is committed.
 - **Next: M8, Spring AI assistant.** Not started.
 - M1 to M3 pass in Linux CI since `355c200`.
 

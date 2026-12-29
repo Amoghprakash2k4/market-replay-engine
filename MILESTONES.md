@@ -11,7 +11,7 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M4 | Backtester with queue-aware fills | ✅ 2026-12-27 | `b21f8ae` |
 | M5 | Python bindings and metrics | ✅ 2026-12-28 | `d285154` |
 | M6 | Market maker: naive vs realistic fills | ✅ 2026-12-28 | `acfd25e` |
-| M7 | ML signal from order book features | ✅ 2026-12-29 | not committed yet |
+| M7 | ML signal from order book features | ✅ 2026-12-29 | `96d5055` |
 | **M8** | **Spring AI research assistant** | **next** | |
 | M9 | README, reproducibility, interview prep | planned | |
 
