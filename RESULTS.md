@@ -107,7 +107,7 @@ Google Benchmark, median of 5: `make bench`.
 
 ## Assistant (Milestone 8)
 
-Measured 2026-12-29. Commit: pending. `make assistant-eval`: 20 questions with known answers, main model `gemini-helium`, backup `qwen/qwen3.8-27b` on Groq, both on free tiers.
+Measured 2026-12-29. Commit: `2f6e580`. `make assistant-eval`: 20 questions with known answers, main model `gemini-helium`, backup `qwen/qwen3.8-27b` on Groq, both on free tiers.
 
 | First full run | |
 | --- | --- |

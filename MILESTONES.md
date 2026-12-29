@@ -12,7 +12,7 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M5 | Python bindings and metrics | ✅ 2026-12-28 | `d285154` |
 | M6 | Market maker: naive vs realistic fills | ✅ 2026-12-28 | `acfd25e` |
 | M7 | ML signal from order book features | ✅ 2026-12-29 | `96d5055` |
-| M8 | Spring AI research assistant | ✅ 2026-12-29 | pending |
+| M8 | Spring AI research assistant | ✅ 2026-12-29 | `2f6e580` |
 | **M9** | **README, reproducibility, interview prep** | **next** | |
 
 The rule: a milestone starts only when every "done when" check of the previous one passes. The full tasks for each are in
