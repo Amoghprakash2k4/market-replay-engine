@@ -12,7 +12,7 @@ must be able to defend every line in an interview.
 - **M0 to M8 done.** 169 C++ tests pass in release and under ASan + UBSan, 107 Python tests and 51 Java tests. Numbers are in [RESULTS.md](RESULTS.md).
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
 - M4 is commit `b21f8ae`, M5 is `d285154`, M6 is `acfd25e`, M7 is `96d5055`. All are pushed. For a new milestone, write "pending" where its hash belongs until it is committed.
-- M8 is commit `2f6e580`, not pushed yet.
+- M8 is commit `2f6e580`, pushed.
 - **Next: M9, polish.** Not started.
 - M1 to M3 pass in Linux CI since `355c200`.
 
@@ -34,8 +34,9 @@ must be able to defend every line in an interview.
 ## At the end of each milestone
 1. Every "done when" check passes, in both builds. Plant a few bugs in a scratch copy and confirm the tests catch them.
 2. Update RESULTS.md, MILESTONES.md, DESIGN.md, DEVIATIONS.md, the README status, and the status above.
-3. Add a chapter to `docs/EXPLANATION.md`: words first, ideas with real examples and diagrams, the code, tests, results, what it doesn't
-   do, study questions with answers. Add questions to `docs/INTERVIEW_PREP.md`, claiming only what's built.
+3. Add a chapter to `docs/EXPLANATION.md`: words first, ideas with real examples and diagrams, tests, results, what it doesn't
+   do, then a **code walkthrough** (the real functions, `file:line`, examples worked by hand, diagrams, "what would go wrong if"), then study
+   questions with answers. The owner wants the depth of the Raft project's notes. After code changes, check the line numbers. Add questions to `docs/INTERVIEW_PREP.md`, claiming only what's built.
 4. Write the prerequisites for the **next** milestone only, using what was learned: source in `docs/sources/prerequisites/M<n>.md`, plus a
    line in `scripts/make_pdfs.mjs`. Give the owner the PDF. The owner wants PDFs, and not files for later milestones in advance.
    Each one is a **full lesson from zero** (what ITCH is, big-endian worked by hand), not a summary; follow M1's depth.

@@ -3,8 +3,8 @@
 Likely questions about this project, with answers written the way you'd say them. Say the **bold sentence** first; add the
 rest if they dig.
 
-**Status: Milestones 0 to 7.** Only claim what's built. The parser, order book, validation, the fast book, the backtester, the Python layer, the market maker experiment and the ML signal exist. The
-assistant doesn't yet. Sections for them are added as they're finished.
+**Status: Milestones 0 to 8.** Only claim what's built. The parser, order book, validation, the fast book, the backtester, the Python layer,
+the market maker experiment, the ML signal and the assistant exist. The final polish (M9) isn't done.
 
 ---
 
@@ -178,6 +178,280 @@ flat array instead of a hash map. That reached about 9.
 
 ---
 
+# Threads and concurrency
+
+**Know this before you walk in: the order book and the simulator use one thread, on purpose.** Threads exist around them. Each question below is marked:
+**[built]** is in this repo, **[concept]** is knowledge you need but didn't build here. Never present the second as the first.
+
+## "Is your engine multithreaded?" [built]
+**One backtest is single-threaded, on purpose. Many backtests run in parallel.** Events must be applied in exact order: message 1,000 depends on the book after 999. Splitting that over threads
+would add locks and waiting to work that takes about 100 ns a message.
+
+Different runs share nothing but the events, which never change after loading. So each run gets its own thread, without a single lock (`tools/backtest.cpp:93`).
+
+*Follow-up: "How much faster is it in parallel?"* I haven't measured the scaling, so I won't quote a number. Limits I'd expect: cores, and memory bandwidth, since all runs read the same large array.
+
+## "Where do you use threads, then?" [built]
+
+| Where | What | What keeps it safe |
+|---|---|---|
+| `tools/backtest.cpp:93` | One `std::async` per fill model | Shared data is read-only |
+| `experiment.py:118` | Thread pool over 80 backtests | The C++ engine releases the GIL |
+| `runs.py:71` | Two workers that run backtests for the API | A lock around the table of statuses |
+| `Assistant.java:42` | One virtual thread per question, with a time limit | Each question has its own tools and evidence |
+| `Evidence.java:18` | The list of tool results | `synchronized`, because the framework may call from another thread |
+
+## "How would you split the order book over several threads?" [concept]
+**By stock.** Books of different stocks are independent. One thread reads the feed and hands each message to the thread that owns that stock, through one queue per thread. The order within a stock is
+kept, and each book still has a single writer, so it needs no lock.
+
+*What would have to change in my code:* all books share one pool and one id lookup (`BookStorage`). Each thread would need its own. And stocks aren't equally busy, so I'd share them out by load, not by count.
+
+*When is it worth it?* My reader alone does 88 M messages/s, the book 9.8 M, so the book is the part to split. But for a live feed, one thread already handles far more than one exchange's average rate.
+
+## "What's a race condition? And a data race?" [concept]
+**A data race is two threads touching the same memory without synchronisation, at least one writing.** In C++ that's undefined behaviour. In Java it isn't, but you may read an old value. **A race condition** is wider: the result
+depends on timing, even with every access locked.
+
+Example of the second: `if (!map.contains(id)) map.put(id, run)` with a thread-safe map. Two threads can both see "not there". My API holds one lock over the check *and* the change (`runs.py:83`), so the same backtest never starts twice.
+
+## "Mutex, spinlock or lock-free?" [concept]
+
+| | Waiting thread | Good for |
+|---|---|---|
+| Mutex | Sleeps; waking it costs microseconds | The normal choice |
+| Spinlock | Burns its core, checking again and again | Very short waits, threads with their own cores |
+| Lock-free | Nobody can block everybody else | Handing data between threads on a hot path |
+
+**Lock-free doesn't mean faster.** It means that a stopped thread can't hold up the others. Best of all is not to share.
+
+## "Write a queue between two threads, without locks." [concept]
+**One producer, one consumer, a ring buffer and two counters.** Practise until you can write it without looking. This version isn't part of the project, but I ran it with ThreadSanitizer.
+
+```cpp
+template <typename T, std::size_t N>  // N is a power of two.
+class SpscQueue {
+public:
+    bool push(const T& item) {  // Producer thread only.
+        const std::size_t tail = tail_.load(std::memory_order_relaxed);
+        if (tail - head_.load(std::memory_order_acquire) == N) {
+            return false;  // Full.
+        }
+        items_[tail & (N - 1)] = item;
+        tail_.store(tail + 1, std::memory_order_release);  // Now the consumer may look.
+        return true;
+    }
+    bool pop(T& item) {  // Consumer thread only.
+        const std::size_t head = head_.load(std::memory_order_relaxed);
+        if (head == tail_.load(std::memory_order_acquire)) {
+            return false;  // Empty.
+        }
+        item = items_[head & (N - 1)];
+        head_.store(head + 1, std::memory_order_release);  // Now the producer may reuse it.
+        return true;
+    }
+
+private:
+    alignas(128) std::atomic<std::size_t> head_{0};  // Own cache lines: no false sharing.
+    alignas(128) std::atomic<std::size_t> tail_{0};
+    alignas(128) std::array<T, N> items_{};
+};
+```
+
+Why it's safe: each counter has only one writer. The counters only go up, and `& (N - 1)` turns them into a place, which is why N must be a power of two.
+
+*Follow-up: "Two producers?"* Then this breaks: both could take the same place. They'd have to claim it with a compare-and-swap, or you give each producer its own queue.
+
+## "Explain acquire and release." [concept]
+**Release says: everything I wrote before is finished. Acquire says: if I see your release, I also see everything before it.** In the queue, the item is written first, then `tail_` is released. A consumer that sees the new `tail_` is certain to
+see the item. With `relaxed` in both places it could read the place before the item has arrived.
+
+Java's `volatile` gives you this, and a bit more: like C++'s default, `seq_cst`, all threads also agree on one order of those accesses.
+
+*Where I used relaxed:* the counter in my allocation test (`allocation_counter.cpp:21`). Only the count matters, and nobody reads other data because of it.
+
+## "What's false sharing?" [concept]
+**Two threads write different variables that lie in the same cache line.** The line jumps between their cores with each write, as if they shared the data. The cure is distance: `alignas` puts each on its own line. That's 64 bytes on most x86 CPUs and 128 on my Mac.
+
+## "How do you get a deadlock, and how do you avoid it?" [concept]
+**Two threads each hold a lock that the other one needs.** Always take locks in the same order, or take both at once with `std::scoped_lock(a, b)`. Better: never hold a lock while calling unknown code or waiting for something slow.
+
+*In my API* there are two locks (`runs.py:72` and `runs.py:75`): a quick one for statuses, and one for loading a stock's day, which takes long. With a single lock, asking "is my run done?" would wait for the loading.
+
+## "What's the GIL, and why do your Python threads help?" [built]
+**The GIL lets one thread run Python code at a time. My engine gives it back while it works in C++.** So C++ strategies run in parallel from Python threads. A strategy written in Python takes the GIL for each call, so those need processes.
+
+## "How do you stop a task that takes too long?" [built]
+**You ask it to stop; you can't safely kill it.** In my assistant, `Future.get` gives up after three minutes, and `cancel(true)` interrupts the thread (`Assistant.java:69`). The code that sleeps between polls catches the interrupt, sets the flag again and ends (`BacktestTools.java:179`).
+
+## "Platform threads or virtual threads in Java?" [built]
+**Virtual threads when the work is waiting, platform threads when it's computing.** My assistant mostly waits for a language model, so a virtual thread per question is cheap. They wouldn't make a backtest faster: that needs cores.
+
+## "How do you test concurrent code?" [concept]
+**First, make less of it.** Then ThreadSanitizer, which reports data races even when the result happened to be right, and stress tests with many short runs. My repo runs address and undefined-behaviour sanitizers, not ThreadSanitizer. A Python test does run six backtests in threads at once and
+checks that the results are the same as one after another.
+
+---
+
+# Low latency
+
+## "Throughput or latency: what's the difference?"
+**Throughput is how many per second, latency is how long one takes.** My 9.8 M messages/s is throughput, an average of 102 ns each. The p99 of 834 ns is latency. Batching usually helps the first and hurts the second.
+
+## "Why do traders care about p99 and not the average?"
+**The slow moments are the busy ones, and those are when it matters.** If the price jumps, thousands of messages arrive at once. Being quick on average doesn't help if you're late right then.
+
+## "How fast is a memory access?"
+**Learn the rough sizes, not the digits:**
+
+| | About |
+|---|---|
+| L1 cache | 1 ns |
+| L2 | 4 ns |
+| L3 | 10 to 40 ns |
+| Main memory | 100 ns |
+| Mutex, nobody else wants it | 20 ns |
+| System call | 100 ns and more |
+| Waking a sleeping thread | several µs |
+| SSD read | 100 µs |
+
+So one cache miss costs as much as my book spends on an average message. That's why the layout of data matters more than clever instructions.
+
+## "How do you make C++ code fast?"
+**In this order: measure, then better algorithm, then memory layout, then avoid allocation, and only then small tricks.** In my book: a flat array for ids, price levels in an array, and a pool of 32-byte orders took it from 1.54 to 9.8 M messages/s.
+
+## "Why avoid `new` on the hot path?"
+**Its time varies.** Usually tens of nanoseconds, but sometimes it takes a lock or asks the operating system for memory. And each object ends up somewhere else. I reserve everything at the start, and a test counts that nothing is allocated afterwards.
+
+## "What's a branch misprediction?"
+**The CPU guesses which way an `if` goes and works ahead. A wrong guess throws away 10 to 20 cycles of work.** Cures: make the common case predictable, or compute without a branch, such as `sign_` in my price ladder, which handles bids and asks in the same code. I can't measure
+mispredictions on my Mac, so I claim nothing about them.
+
+## "What would you do to run this live, as fast as possible?" [concept]
+**Get the operating system out of the way.**
+
+1. Pin the hot thread to its own core, and keep other work and interrupts off that core.
+2. Poll instead of sleeping: the thread never waits to be woken up.
+3. Kernel bypass: the network card writes packets straight into the program's memory.
+4. Lock memory and touch it all at the start, so there are no page faults later. Huge pages, for fewer address lookups.
+5. Do logging, risk reports and storage on other threads, behind a queue like the one above.
+6. Beyond that, FPGAs.
+
+*Say honestly:* mine is a replay engine. It reads a file, and I've built none of these.
+
+## "And garbage collection in Java?"
+**You can write fast Java, but you spend the effort on not creating objects.** Trading firms do it: reuse objects, primitive arrays, memory outside the heap. In C++ there's no collector to avoid, but you're responsible for lifetimes.
+
+---
+
+# Design questions
+
+Talk before you draw: ask what's traded, how many messages, and what happens on failure.
+
+## "Design an order book." (the classic)
+Start with the operations: add, cancel by id, execute, best price. Then the structures, each with its cost:
+
+1. *Simple:* a sorted map of levels, a linked list per level, a hash map from id to list node. Cancel is O(1), a new level O(log n).
+2. *Fast:* levels in an array around the best price, a bitmap to find the next one, orders in a pool. Everything near the best price is O(1).
+3. *Ask back:* how wide do prices range? Are ids dense? Those two answers decide between array and map.
+
+You've built both, so have numbers ready.
+
+## "Design a matching engine." [concept]
+**An order book plus one rule: a new order first trades with the other side.**
+
+```
+while the new order has shares left and the best opposite price is acceptable:
+    trade with the first order at that price
+if it's a limit order with shares left: join the queue
+```
+
+- One thread for each stock. Order in, trades out, always repeatable.
+- **Write the input to a log before acting on it.** After a crash, replay the log and you have the same book. That's Raft's state machine from your other project: a log, applied in order, gives the same state everywhere.
+- A second machine follows the same log and takes over.
+
+*My project doesn't match other people's orders.* The exchange already did that. A small matching engine exists in the tests, as a referee.
+
+## "Design a feed handler." [concept]
+**Exchanges send market data twice, over two UDP lines, with sequence numbers.** Take whichever copy arrives first and drop the other. If a number is missing on both, there's a gap: request it again, or load a snapshot and continue from there. Until it's closed, the book is
+wrong, so mark it and stop quoting. My file has no gaps, and my parser stops at the first damaged message for the same reason.
+
+## "What checks would you put before sending an order?" [concept]
+**Limits that a wrong strategy can't get around:** largest order, largest position, price not too far from the market, orders per second, and a switch that cancels everything. In my backtester, only the position limit exists, inside the market maker.
+
+---
+
+# C++ quick-fire
+
+| Question | Short answer |
+|---|---|
+| `unique_ptr` or `shared_ptr`? | One owner, no cost. Shared: counts owners with atomic operations, so avoid it on a hot path |
+| What does `std::move` do? | Nothing at run time. It allows the target to take the contents instead of copying them |
+| `vector` or `list`? | `vector` nearly always: its elements lie together. `list` only if elements must never move |
+| When does a `vector`'s iterator become invalid? | When it grows beyond its capacity, or something before it is erased |
+| `map` or `unordered_map`? | Sorted, O(log n). Or hashed, O(1) on average with a bad worst case |
+| Virtual destructor, why? | Deleting through a base pointer without one is undefined behaviour |
+| `const` and `constexpr`? | "I won't change it" and "it can be known at compile time" |
+| Stack or heap? | Stack: free and local. Heap: any lifetime, but costs an allocation |
+| `noexcept` on a move constructor? | Without it, a growing `vector` copies instead of moving |
+| `volatile` in C++? | For hardware registers. **Not** for threads, unlike Java's |
+
+---
+
+# Trading quick-fire
+
+| Question | Short answer |
+|---|---|
+| Market or limit order? | Trades now at any price, or only at my price or better, and perhaps never |
+| Who pays the spread? | Whoever is in a hurry: the taker |
+| How does a market maker earn money? | The spread and rebates, minus what better-informed traders take from it |
+| Its biggest risks? | Adverse selection, and inventory |
+| What's slippage? | The difference between the price you expected and the one you got |
+| Hidden or iceberg order? | Shows nothing, or only a part of its size |
+| IOC, FOK? | Trade what's possible now and cancel the rest. All of it now, or nothing |
+| VWAP? | The average price weighted by volume. Used to judge a large order |
+| Sharpe ratio? | Average profit divided by its wobble, per year |
+| Backtest is great, live is bad. Why? | Naive fills, look-ahead, too many settings tried, fees, own effect on the market |
+
+---
+
+# Probability warm-ups
+
+Quant interviews often start with these, for developers too. Think aloud: the way counts more than the number.
+
+**1. How many coin flips until two heads in a row, on average?**
+<details><summary>Answer</summary>
+
+6. Let E be the answer. Tails first (1/2): one flip lost, start again. Heads, then tails (1/4): two lost. Heads, heads (1/4): done in two.
+E = ½(1 + E) + ¼(2 + E) + ¼ × 2, so E = 6.
+</details>
+
+**2. You're offered a game: roll a die, get that many dollars. You may roll again once, but must keep the second result. What's it worth?**
+<details><summary>Answer</summary>
+
+$4.25. A new roll is worth 3.5 on average, so keep 4, 5 and 6 and roll again otherwise. ½ × 5 + ½ × 3.5 = 4.25.
+</details>
+
+**3. One of 1,000 coins has two heads. You pick one, and it shows heads ten times. Is it the special one?**
+<details><summary>Answer</summary>
+
+About 50.6%. The special one gives ten heads for certain, each of the 999 others with chance 1/1,024. So 1 against 999/1,024 = 0.976, and 1 / 1.976 = 0.506.
+</details>
+
+**4. Make me a market on the sum of two dice.**
+<details><summary>Answer</summary>
+
+It's worth 7, so quote around it, such as 6.5 bid, 7.5 offered. If they buy from you, move both prices up: they may know something, and you're short now. That's adverse selection and the lean from M6, in one question.
+</details>
+
+**5. A strategy wins 55% of its trades. Is it good?**
+<details><summary>Answer</summary>
+
+Can't say. It depends on how much it wins and loses each time. Winning $1 at 55% and losing $2 at 45% loses 35 cents a trade.
+</details>
+
+---
+
 # Backtesting
 
 ## "How does your fill model work?"
@@ -344,6 +618,9 @@ order arrives that would have matched it.
    Without the total's subtraction, depth is too high. Without the queue erase, a dead order keeps blocking those behind it. Without removing the empty level, the best price can
    be one with no shares. Without the lookup erase, a later message would follow a dangling handle: undefined behaviour.
    </details>
+
+7. Write the two-thread queue from memory. Then say what breaks if both threads push.
+8. Mock round, 30 minutes: the pitch, one bug story, one threading question, "design an order book", two probability questions. Aloud, without notes.
 
 # One-liners
 
