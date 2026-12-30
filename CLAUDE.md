@@ -13,7 +13,7 @@ must be able to defend every line in an interview.
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
 - M4 is commit `b21f8ae`, M5 is `d285154`, M6 is `acfd25e`, M7 is `96d5055`. All are pushed. For a new milestone, write "pending" where its hash belongs until it is committed.
 - M8 is commit `2f6e580`, pushed.
-- M9 is commit pending. `make reproduce` matched every result on 2026-12-30.
+- M9 is commit `7693ae4`, pushed. `make reproduce` matched every result on 2026-12-30.
 - **Every milestone is done. Left: the mock interview** (15 questions in INTERVIEW_PREP). Ask one at a time, and after each answer say what a strong answer would add. Start with the owner's 60-second pitch.
 - M1 to M3 pass in Linux CI since `355c200`.
 

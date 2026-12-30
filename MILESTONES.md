@@ -13,7 +13,7 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M6 | Market maker: naive vs realistic fills | ✅ 2026-12-28 | `acfd25e` |
 | M7 | ML signal from order book features | ✅ 2026-12-29 | `96d5055` |
 | M8 | Spring AI research assistant | ✅ 2026-12-29 | `2f6e580` |
-| M9 | README, reproducibility, interview prep | ✅ 2026-12-30, except the mock interview | pending |
+| M9 | README, reproducibility, interview prep | ✅ 2026-12-30, except the mock interview | `7693ae4` |
 
 The rule: a milestone starts only when every "done when" check of the previous one passes. The full tasks for each are in
 [PROJECT_BRIEF](docs/PROJECT_BRIEF.md).

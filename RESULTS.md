@@ -13,7 +13,7 @@ on battery power. Data: `12302019.NASDAQ_ITCH50`, 268,744,780 messages, 8.25 GB.
 | 2026-12-27 | `07bf6a2` | Simple book, no checks, full day, 1 run    | 1.54 M messages/s (174.6 s)   |
 | 2026-12-27 | `07bf6a2` | **Fast book, no checks, full day, median of 3** | **9.8 M messages/s (27.4 s)** |
 | 2026-12-27 | `07bf6a2` | Rebuild and check with the fast book, 1 run | 5.1 M messages/s (52.6 s)    |
-| 2026-12-30 | pending   | `make reproduce`: everything again         | [Same results](#everything-again-milestone-9) |
+| 2026-12-30 | `7693ae4` | `make reproduce`: everything again         | [Same results](#everything-again-milestone-9) |
 
 "Parse only" copies the day into memory in 256 MB chunks and times just the parser,
 which decodes every message; the handler only sums the numeric fields. "From disk"
@@ -110,7 +110,7 @@ Google Benchmark, median of 5: `make bench`.
 
 ## Everything again (Milestone 9)
 
-Measured 2026-12-30. Commit: pending. `make reproduce`: 20 minutes, with the builds, on battery. Results are checked, speeds only shown.
+Measured 2026-12-30, just before commit `7693ae4`. `make reproduce`: 20 minutes, with the builds, on battery. Results are checked, speeds only shown.
 
 **Results: identical.** All 8 recorded result files, value by value, and 96 of 96 lines of the tables in README, RESULTS and FINDINGS. The first attempt found 88 of 96:
 three values were off by one in the last digit in the documents, one was outdated, and four lines were ties that the script rounded differently. [The details](docs/EXPLANATION.md#m9-3).
