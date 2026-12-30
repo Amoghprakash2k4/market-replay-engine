@@ -164,4 +164,4 @@ on Ubuntu, and the Python tests also under ASan on the Mac.
 
 **Planted bugs:** 12. At first, my own tests missed six that only the comparison with the older build caught. New tests catch all 12. 183 C++ tests.
 
-**Commit:** pending. The site: https://amoghprakash2k4.github.io/market-replay-engine/
+**Commit:** `797bf56`. The site: https://amoghprakash2k4.github.io/market-replay-engine/

@@ -14,7 +14,7 @@ on battery power. Data: `12302019.NASDAQ_ITCH50`, 268,744,780 messages, 8.25 GB.
 | 2026-12-27 | `07bf6a2` | **Fast book, no checks, full day, median of 3** | **9.8 M messages/s (27.4 s)** |
 | 2026-12-27 | `07bf6a2` | Rebuild and check with the fast book, 1 run | 5.1 M messages/s (52.6 s)    |
 | 2026-12-30 | `7693ae4` | `make reproduce`: everything again         | [Same results](#everything-again-milestone-9) |
-| 2026-12-30 | pending   | The website's playground                   | [Made-up market, damaged feeds](#the-playground) |
+| 2026-12-30 | `797bf56` | The website's playground                   | [Made-up market, damaged feeds](#the-playground) |
 
 "Parse only" copies the day into memory in 256 MB chunks and times just the parser,
 which decodes every message; the handler only sums the numeric fields. "From disk"
@@ -324,7 +324,7 @@ its decision times, and none moved the best bid. A strategy that reacts to price
 
 ## The playground
 
-Measured 2026-12-30, just before the commit marked "pending" above.
+Measured 2026-12-30, just before commit `797bf56`.
 
 ### Is the made-up market like a real one?
 
