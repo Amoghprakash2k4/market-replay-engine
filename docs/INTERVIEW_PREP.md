@@ -588,6 +588,19 @@ order arrives that would have matched it.
 
 ---
 
+# The playground
+
+## "How does C++ run in a browser?"
+**It's compiled to WebAssembly instead of ARM or x86 instructions.** JavaScript calls a few plain C functions and gets JSON back. An automated test compares 124 answers with those of the normal build, letter for letter.
+
+## "Is that real market data?"
+**No, and the page says so.** The exchange's data isn't mine to publish. I made a market that resembles Intel's in queue length, how fast queues shrink, and fill rates. It doesn't resemble it in profit, so for profit the page shows recorded results of the real day.
+
+## "Which data errors can your checks not find?"
+**Those that leave a possible book.** A lost message was noticed in 147 of 200 feeds, a wrong number of shares in only 12. In production you'd also count sequence numbers and compare the exchange's two copies of the feed.
+
+---
+
 # Behavioural
 
 ## "Did you use AI tools?"

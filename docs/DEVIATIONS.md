@@ -27,6 +27,7 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | D19 | Spring Boot 3 | Spring Boot 4.2 | Spring AI 2.1 needs it |
 | D20 | An optional MCP server | Not built | The HTTP API already does the job |
 | D21 | One script reproduces every number | Every result and the main speeds, not M3's intermediate versions | They were never committed one by one |
+| D22 | No website | A website with a playground | Visitors can try the engine without installing it or downloading 8 GB |
 
 ## Known limits
 
@@ -61,6 +62,8 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | L27 | The evaluation has 20 questions, ran once, and used two models because of free quotas | A rough measure, not a comparison of models |
 | L28 | `make reproduce` checks the documents' tables, and only some numbers inside sentences | A wrong number in a sentence could remain |
 | L29 | Reproduced on the machine that made the results only | On another processor, LightGBM's last digits may differ |
+| L30 | The playground's market is made up. It resembles INTC in queues, fills and mark-outs after a second, not in profit or in reactions within milliseconds | Its profits mean nothing. The page says so and shows the real day's recorded results |
+| L31 | `docs/playground/engine.js` is a compiled file in the repo, rebuilt by hand with `make site` | CI notices if its answers differ from the source's, for the 124 questions it asks |
 
 ## Shortcuts in the code
 

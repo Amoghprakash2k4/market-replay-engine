@@ -153,3 +153,15 @@ on Ubuntu, and the Python tests also under ASan on the Mac.
 **Planted bugs:** 19: 15 in the script, 3 in the new counter, 1 wrong number in the README. One got through and needed a new test case: the counter also counted trades at exactly the displayed price. 169 C++, 115 Python and 51 Java tests.
 
 **Still open:** the mock interview, with the owner. 15 questions are in [INTERVIEW_PREP](docs/INTERVIEW_PREP.md).
+
+## Extra: a website with a playground ✅
+
+**Done when:** a visitor can try the engine without installing anything, and the page is honest about what is made up.
+
+**Result:** four pages: stand in the queue, two kinds of backtest, break the feed, the real day. The first three run the C++ engine as WebAssembly. 124 of 124 answers equal the normal build's.
+
+**Found on the way:** the first made-up market matched INTC's fill rates and mark-outs, and was still wrong. 8% of the shares ahead were left after 5 seconds; at INTC it's 77%. It only showed when I used the page.
+
+**Planted bugs:** 12. At first, my own tests missed six that only the comparison with the older build caught. New tests catch all 12. 183 C++ tests.
+
+**Commit:** pending. The site: https://amoghprakash2k4.github.io/market-replay-engine/

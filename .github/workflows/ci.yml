@@ -24,6 +24,9 @@ jobs:
       - run: cmake --preset ${{ matrix.preset }}
       - run: cmake --build --preset ${{ matrix.preset }}
       - run: ctest --preset ${{ matrix.preset }}
+      # The website's WebAssembly must answer like this build does.
+      - if: matrix.preset == 'release'
+        run: node tests/playground/same_answers.mjs docs/playground/engine.js build/release/playground/playground_native
 
   python:
     runs-on: ubuntu-24.04 # Python 3.12

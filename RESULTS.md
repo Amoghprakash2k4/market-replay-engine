@@ -14,6 +14,7 @@ on battery power. Data: `12302019.NASDAQ_ITCH50`, 268,744,780 messages, 8.25 GB.
 | 2026-12-27 | `07bf6a2` | **Fast book, no checks, full day, median of 3** | **9.8 M messages/s (27.4 s)** |
 | 2026-12-27 | `07bf6a2` | Rebuild and check with the fast book, 1 run | 5.1 M messages/s (52.6 s)    |
 | 2026-12-30 | `7693ae4` | `make reproduce`: everything again         | [Same results](#everything-again-milestone-9) |
+| 2026-12-30 | pending   | The website's playground                   | [Made-up market, damaged feeds](#the-playground) |
 
 "Parse only" copies the day into memory in 256 MB chunks and times just the parser,
 which decodes every message; the handler only sums the numeric fields. "From disk"
@@ -320,3 +321,46 @@ Bids filled completely, `join`. "Exact" uses ITCH's order ids; the others see on
 
 Latency hardly matters **for this strategy**, because it acts at fixed times and races nobody: only 8 AAPL messages all day fell within 50 us of
 its decision times, and none moved the best bid. A strategy that reacts to prices should be affected; M6 will test one.
+
+## The playground
+
+Measured 2026-12-30, just before the commit marked "pending" above.
+
+### Is the made-up market like a real one?
+
+100-share bids at the best price, every 10 seconds from 9:31 to 15:59, each kept for 5 seconds. Intel's real day against 5 made-up days
+(seeds 2 to 6; the settings were chosen on seed 1). "Still ahead" comes from bids every 40 seconds that were left waiting.
+
+| | INTC, real day | Made up |
+| --- | --- | --- |
+| Shares ahead on joining, median | 1,800 | 1,300 to 1,500 |
+| Of those, still ahead after 5 s / 10 s / 30 s | 77% / 62% / 39% | 68% / 58% / 38% |
+| Filled, naive / queue-aware | 21.6% / 17.4% | 23.6% / 17.1% |
+| Mark-out at once, naive / queue-aware | +0.30 / -0.14 cents | +0.20 / -0.31 cents |
+| Mark-out after 1 s, naive / queue-aware | -0.21 / -0.44 cents | -0.19 / -0.50 cents |
+
+**Where it isn't:** prices flicker about three times as often. After a fill, real prices react within 10 ms; the made-up ones take about a second. And the market maker of
+Milestone 6 earns **more** with queue-aware fills here, in 20 of 20 made-up hours (mean +$652 against +$278). On the real day it was the other way round.
+So the playground shows queues and fills, and the real day is used for profit.
+
+### One damaged message among about 24,000
+
+200 made-up feeds for each kind of damage, seeds 1 to 200.
+
+| Damage | Noticed |
+| --- | --- |
+| None | 0 of 200 (no false alarms) |
+| Feed cut off | 200 of 200 |
+| Message sent twice | 199 of 200 |
+| Buy and sell swapped | 196 of 200 |
+| Message lost | 147 of 200 |
+| Price changed by 10 cents | 105 of 200 |
+| One bit flipped | 102 of 200 |
+| Number of shares changed by 100 | 12 of 200 |
+
+What gets through leaves a book that could exist. No check on a single feed can notice that. Real systems compare two copies of the feed and count sequence numbers.
+
+### WebAssembly
+
+The browser build and the normal build gave the same text in 124 of 124 answers (`make site-test`).
+Rebuilding a book in headless Chrome: about 34 M messages/s, best of 7. **Not comparable with the 9.8 M above:** one stock with about 60 orders fits in the processor's cache, 8,906 stocks don't.

@@ -35,8 +35,18 @@ target_compile_options(lobsim_warnings INTERFACE -Wall -Wextra -Wpedantic -Werro
 
 include(cmake/Dependencies.cmake)
 
+if(EMSCRIPTEN)
+  # C++ exceptions are off by default there, and everything has to agree.
+  add_compile_options(-fwasm-exceptions)
+  add_link_options(-fwasm-exceptions)
+  add_subdirectory(engine)
+  add_subdirectory(playground)
+  return()
+endif()
+
 add_subdirectory(engine)
 add_subdirectory(tools)
+add_subdirectory(playground)
 if(LOBSIM_BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests)

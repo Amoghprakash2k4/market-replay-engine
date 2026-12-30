@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Replay &amp; Backtesting Engine</title>
+<meta name="description" content="A C++20 engine that replays every message NASDAQ sent on one day, rebuilds every order book, and backtests strategies that wait in the real queue. Try it in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--plane:light-dark(#e6e6e2,#2b2b29);--mute:light-dark(#5d5d58,#a6a6a0);--rule:light-dark(#d8d8d4,#3a3a37);--acc:#ffe600}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Hanken Grotesk",system-ui,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:clamp(28px,5vw,72px) max(5vw,16px)}
+h1{font-weight:500;font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 14px;max-width:18ch}
+h2{font-weight:500;font-size:24px;margin:40px 0 12px}
+p{max-width:66ch;margin:0 0 12px}
+.lede{font-size:18px;color:var(--mute)}
+a{color:inherit}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}
+.card{display:block;text-decoration:none;background:var(--plane);border-radius:6px;padding:18px 20px;border-top:4px solid transparent}
+.card:hover,.card:focus-visible{border-top-color:var(--acc);outline:none}
+.card b{display:block;font-size:17px;margin-bottom:4px}
+.card span{font-size:15px;color:var(--mute)}
+.card.main{border-top-color:var(--acc)}
+ul.facts{padding-left:1.1em;margin:0}
+ul.facts li{margin:4px 0}
+footer{border-top:1px solid var(--rule);margin-top:48px;padding-top:16px;font-size:14px;color:var(--mute)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Market Replay &amp; Backtesting Engine</h1>
+  <p class="lede">Most backtests fill an order as soon as the price touches it. In a real market it waits behind everyone who got there first. This C++20 engine replays every message NASDAQ sent on one day, rebuilds the order book of all 8,906 stocks, and knows how many shares were ahead of you.</p>
+
+  <h2>Start here</h2>
+  <div class="grid">
+    <a class="card main" href="playground/#queue"><b>Stand in the queue →</b><span>Place an order in a live book and watch the shares ahead of you. The real C++ engine, in your browser. Nothing to install.</span></a>
+    <a class="card main" href="playground/#feed"><b>Break the feed →</b><span>Lose or damage one message among 24,000 and see whether the engine notices. Then test it blind.</span></a>
+    <a class="card" href="playground/#backtest"><b>Two kinds of backtest →</b><span>The same strategy over 20 made-up markets, judged by two rules for fills.</span></a>
+    <a class="card" href="playground/#real"><b>The real day →</b><span>A market maker on 30 December 2019: 80 recorded runs, five stocks, four delays.</span></a>
+    <a class="card" href="https://github.com/Amoghprakash2k4/market-replay-engine"><b>Source code and README</b><span>How it works, quick start, design decisions, limitations.</span></a>
+    <a class="card" href="https://github.com/Amoghprakash2k4/market-replay-engine/blob/main/python/research/FINDINGS.md"><b>Findings</b><span>What the market maker experiment showed, and where it doesn't fit.</span></a>
+  </div>
+
+  <h2>In numbers</h2>
+  <ul class="facts">
+    <li>268,744,780 messages replayed. Of 5,822,741 executions, 0 disagreed with the rebuilt books</li>
+    <li>Every book rebuilt at 9.8 million messages a second on a laptop, with no memory allocation after warm-up</li>
+    <li>A market maker in Microsoft's stock, without delay: +$485 with the simple rule, −$232 in the real queue</li>
+  </ul>
+
+  <footer>Built as a learning project by Amogh P. Not investment advice.</footer>
+</div>
+</body>
+</html>

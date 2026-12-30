@@ -249,3 +249,17 @@ If Gemini fails, Groq gets the question from the beginning, with new tools and n
 
 ### Python libraries: "at least" in `pyproject.toml`, exact in `requirements.lock`
 **Why.** Users can install beside other packages. Whoever wants the recorded models can install the recorded versions.
+
+## The playground
+
+### The real engine in the browser, compiled to WebAssembly
+**Rejected.** Rewriting the rules in JavaScript: a second engine that could be wrong in its own way. A server: it costs money, sleeps on free plans, and has to be protected.
+**Cost.** A compiled file of about 460 KB in the repo.
+
+### A made-up market, written as real ITCH bytes
+**Why.** NASDAQ's data isn't ours to publish. Because the generator writes bytes, the parser and all checks run too.
+**Its settings** were chosen to match INTC's queues and fills. **Rejected:** choosing them so that the market maker's result looks like the real one. That would be painting the answer.
+
+### The page asks again from the beginning
+At each click, the engine replays the visitor's orders from the start, under both rules (about 50 ms). The page then shows only what has happened by now.
+**Rejected.** A simulation that can be stopped and changed halfway: new code in the core, only for a demo.

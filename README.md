@@ -2,6 +2,10 @@
 
 [![CI](https://github.com/Amoghprakash2k4/market-replay-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Amoghprakash2k4/market-replay-engine/actions/workflows/ci.yml)
 
+### [▶ Try it in your browser](https://amoghprakash2k4.github.io/market-replay-engine/playground/)
+
+Place an order in a live book, watch the shares ahead of you, and damage the data feed to see what the engine notices. It's this C++ code, compiled to WebAssembly, on a made-up market. Nothing to install. ([Website](https://amoghprakash2k4.github.io/market-replay-engine/))
+
 **Most backtests fill an order as soon as the price touches it. In a real market it waits behind everyone who got there first.** This C++20 engine replays every message NASDAQ sent on one day, rebuilds the order book of all
 8,906 stocks, and knows how many shares were ahead of you.
 
@@ -54,6 +58,7 @@ cd market-replay-engine
 make test              # build and test: no data needed
 make python-test       # the same for Python
 make data              # one trading day: 3.5 GB to download, 12 GB of disk while unpacking
+make serve             # the website and its playground, on http://localhost:8080
 make replay            # rebuild and check every book, about a minute
 make reproduce-exact   # check every backtest result in the documents, about 3 minutes
 ```

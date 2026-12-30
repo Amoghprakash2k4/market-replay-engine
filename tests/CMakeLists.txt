@@ -13,8 +13,9 @@ add_executable(lobsim_tests
   common/types_test.cpp
   itch/mapped_file_test.cpp
   itch/reader_test.cpp
+  playground/playground_test.cpp
   signal/features_test.cpp)
-target_link_libraries(lobsim_tests PRIVATE lobsim_engine lobsim_warnings GTest::gtest_main)
+target_link_libraries(lobsim_tests PRIVATE lobsim_playground lobsim_warnings GTest::gtest_main)
 gtest_discover_tests(lobsim_tests)
 
 add_executable(lobsim_allocation_tests book/allocation_test.cpp)

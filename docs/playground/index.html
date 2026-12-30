@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market replay engine: playground</title>
+<meta name="description" content="Stand in the queue of a stock exchange in your browser: place an order, see how many shares are ahead of you, and compare what a simple backtest claims with what the real queue allows.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="crumbs"><a href="../">Market replay engine</a> · <a href="https://github.com/Amoghprakash2k4/market-replay-engine">Source on GitHub</a></p>
+    <nav class="tabs" aria-label="Playground">
+      <a href="#queue">Stand in the queue</a><a href="#backtest">Two kinds of backtest</a><a href="#feed">Break the feed</a><a href="#real">The real day</a>
+    </nav>
+  </header>
+  <noscript><p class="note">The playground needs JavaScript.</p></noscript>
+  <p id="trouble" class="note" role="alert" hidden></p>
+
+  <main id="queue" class="tab" hidden>
+    <h1>Would your order really have filled?</h1>
+    <p class="lede">At a stock exchange, orders at the same price wait in line. Join the line, and see what a simple backtest claims and what really happens.</p>
+    <div class="top">
+      <section class="stage" aria-label="Order book">
+        <div class="status"><strong id="clock">9:31:00</strong><span id="market" class="mute"></span></div>
+        <div id="ladder" role="table" aria-label="Waiting orders by price"></div>
+        <div class="bar">
+          <button id="pause" type="button">Pause</button>
+          <label>Speed
+            <select id="speed"><option value="1">Real time</option><option value="5" selected>5 times</option><option value="20">20 times</option><option value="60">60 times</option></select>
+          </label>
+          <button id="fresh" type="button">Another market</button>
+        </div>
+      </section>
+      <section aria-labelledby="guide-h">
+        <h2 id="guide-h">Try this</h2>
+        <ol id="steps"></ol>
+      </section>
+    </div>
+    <section aria-labelledby="mine-h">
+      <h2 id="mine-h">Your latest order</h2>
+      <div id="mine" class="pair" aria-live="polite"></div>
+    </section>
+    <section aria-labelledby="all-h">
+      <h2 id="all-h">All your orders</h2>
+      <div class="scroll"><table id="all"></table></div>
+    </section>
+  </main>
+
+  <main id="backtest" class="tab" hidden>
+    <h1>The same strategy, judged by two rules</h1>
+    <p class="lede">Every 10 seconds, a test strategy bids for 100 shares at the best price, waits, and cancels what is left. Only the rule for fills differs.</p>
+    <form id="bt-form" class="bar">
+      <label>Each bid waits <input id="bt-hold" type="range" min="1" max="9" value="5"> <output id="bt-hold-out">5 s</output></label>
+      <label>Made-up markets, one hour each
+        <select id="bt-count"><option>1</option><option>5</option><option selected>20</option></select>
+      </label>
+      <button class="primary" type="submit">Run</button>
+      <span id="bt-state" class="mute" role="status"></span>
+    </form>
+    <div id="bt-result"></div>
+  </main>
+
+  <main id="feed" class="tab" hidden>
+    <h1>Damage one message. Will the engine notice?</h1>
+    <p class="lede">A rebuilt order book is only as good as its data. The exchange can only trade orders that exist, so every message is checked against the book.</p>
+    <form id="feed-form" class="bar">
+      <label>Damage
+        <select id="fault"></select>
+      </label>
+      <button class="primary" type="submit">Damage one message</button>
+    </form>
+    <div id="feed-result" aria-live="polite"></div>
+    <section aria-labelledby="blind-h">
+      <h2 id="blind-h">Blind test</h2>
+      <p>60 feeds of 24,000 messages. About half are healthy, the others hide one random fault. The checks don't know which.</p>
+      <div class="bar"><button id="blind" type="button">Run the blind test</button><span id="blind-state" class="mute" role="status"></span></div>
+      <div id="blind-result"></div>
+    </section>
+    <section aria-labelledby="speed-h">
+      <h2 id="speed-h">How fast is it here?</h2>
+      <p>Rebuilds two hours of a made-up market from raw bytes, with the checks on every message.</p>
+      <div class="bar"><button id="race" type="button">Measure my browser</button><span id="race-out" role="status"></span></div>
+    </section>
+  </main>
+
+  <main id="real" class="tab" hidden>
+    <h1>One real day at NASDAQ</h1>
+    <p class="lede">A market maker on 30 December 2019, replayed from all 268,744,780 messages. Recorded results: the data is too large, and not ours to publish.</p>
+    <form id="real-form" class="bar">
+      <label>Stock <select id="r-symbol"><option>MSFT</option><option>INTC</option><option>AAPL</option><option>BAC</option><option>SIRI</option></select></label>
+      <label>Strategy <select id="r-strategy"><option value="model">Avellaneda-Stoikov model</option><option value="best">Always at the best price</option></select></label>
+      <label>Delay each way <select id="r-delay"><option value="0">none</option><option value="10">10 µs</option><option value="50">50 µs</option><option value="200">200 µs</option></select></label>
+    </form>
+    <div id="real-result"></div>
+    <p><a href="https://github.com/Amoghprakash2k4/market-replay-engine/blob/main/python/research/FINDINGS.md">The full findings</a>, with everything these charts don't show.</p>
+  </main>
+
+  <section class="about">
+    <h2>What is real here</h2>
+    <p>This page runs the project's own C++, compiled to WebAssembly: the parser, the order book, the checks and the backtester. An automated test compares it with the normal build, letter for letter. Nothing is sent to a server.</p>
+    <p>The market in the first three tabs is <strong>made up</strong>, because the exchange's data isn't ours to publish. It was tuned to resemble Intel's stock on the real day:</p>
+    <div class="scroll"><table>
+      <thead><tr><th>Bids at the best price, kept 5 seconds</th><th>Intel, real day</th><th>Made up, 5 days</th></tr></thead>
+      <tbody>
+        <tr><td>Median shares ahead on joining</td><td>1,800</td><td>1,300 to 1,500</td></tr>
+        <tr><td>Of those, still ahead after 5 s / 30 s</td><td>77% / 39%</td><td>68% / 38%</td></tr>
+        <tr><td>Filled, simple rule / real queue</td><td>21.6% / 17.4%</td><td>23.6% / 17.1%</td></tr>
+        <tr><td>Gain per share at once</td><td>+0.30 ¢ / −0.14 ¢</td><td>+0.20 ¢ / −0.31 ¢</td></tr>
+        <tr><td>Gain per share after 1 s</td><td>−0.21 ¢ / −0.44 ¢</td><td>−0.19 ¢ / −0.50 ¢</td></tr>
+      </tbody>
+    </table></div>
+    <p>It is good for showing queues and fills. Don't trust it for profit: here the market maker of the last tab earns more in the real queue, the opposite of the real day.</p>
+  </section>
+</div>
+<script src="engine.js"></script>
+<script src="real_day.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

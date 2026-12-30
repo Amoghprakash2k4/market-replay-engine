@@ -9,11 +9,12 @@ with queue-aware fills and latency. A portfolio project for quant developer role
 must be able to defend every line in an interview.
 
 ## Status (2026-12-30)
-- **M0 to M9 done.** 169 C++ tests pass in release and under ASan + UBSan, 115 Python tests and 51 Java tests. Numbers are in [RESULTS.md](RESULTS.md).
+- **M0 to M9 done**, plus a website with a playground. 183 C++ tests pass in release and under ASan + UBSan, 115 Python tests and 51 Java tests. Numbers are in [RESULTS.md](RESULTS.md).
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
 - M4 is commit `b21f8ae`, M5 is `d285154`, M6 is `acfd25e`, M7 is `96d5055`. All are pushed. For a new milestone, write "pending" where its hash belongs until it is committed.
 - M8 is commit `2f6e580`, pushed.
 - M9 is commit `7693ae4`, pushed. `make reproduce` matched every result on 2026-12-30.
+- The website (https://amoghprakash2k4.github.io/market-replay-engine/) is `docs/`, served by GitHub Pages from `main`. Its commit: pending. The owner has to switch Pages on once.
 - **Every milestone is done. Left: the mock interview** (15 questions in INTERVIEW_PREP). Ask one at a time, and after each answer say what a strong answer would add. Start with the owner's 60-second pitch.
 - M1 to M3 pass in Linux CI since `355c200`.
 
@@ -70,6 +71,8 @@ assistant/       Spring Boot: Assistant -> BacktestTools (limits, Evidence) -> B
 python/api/      FastAPI over research/: app, runs (one folder per run in out/runs), experiments (tables of M6, M7), evaluate (20 questions)
 python/          bindings.cpp (trampoline) -> lobsim/ (run, tables) -> research/ (metrics, report, backtest, speed, experiment, reproduce, FINDINGS.md, results/) and research/ml/ (dataset, models, evaluate, study); strategies/ has twins of C++ ones
 tools/           itch_stats, replay, book_bench, backtest
+playground/      market (made-up ITCH bytes) -> demo (JSON answers) -> web.cpp (WebAssembly) and native.cpp (same answers, for the test)
+docs/playground/ the page: app.js draws, engine.js and real_day.js are generated
 tests/           mirrors engine/; allocation_test.cpp is its own program (it replaces operator new); python/ is pytest, itch_file.py writes made-up ITCH files; tests/book/reference_book.hpp is the slow referee
 bench/           price and full-day parse benchmarks
 ```
@@ -85,6 +88,8 @@ make python-test   install the Python module into .venv and test it; needed agai
 make signal    train the models and trade on them, about 1 minute
 make api / make assistant   the two halves of the assistant, one terminal each; make assistant-test needs no model
 make reproduce checks every number in the documents, about 20 minutes, nothing else running; make reproduce-exact leaves out the speeds, 3 minutes
+make site      compile the page's engine; needs Emscripten's emcc on the PATH. Run it after changing engine/ or playground/
+make site-test the page's engine against the normal build; make serve shows the site on port 8080; make site-data rewrites real_day.js
 make docs      rebuild the PDFs (Node 22+, Chrome, internet)
 ```
 
@@ -119,4 +124,5 @@ make docs      rebuild the PDFs (Node 22+, Chrome, internet)
   `-p build/release --extra-arg=-isysroot --extra-arg=$(xcrun --show-sdk-path)`.
 - `reproduce.py` looks up table lines in README, RESULTS and FINDINGS. After editing a table there, run its tests.
 - clang-tidy on `bench/` needs `-p build/bench`. If a header is missing, its other warnings are false.
+- The made-up market's settings match INTC's queues, never profit. After changing them, measure the table in RESULTS, "The playground", again.
 - The project path contains spaces and a curly apostrophe. Quote it.

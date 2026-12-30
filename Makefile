@@ -1,4 +1,4 @@
-.PHONY: build test bench asan data stats replay python python-test signal reproduce reproduce-exact api assistant assistant-test assistant-eval docs format
+.PHONY: build test bench asan data stats replay python python-test signal reproduce reproduce-exact api assistant assistant-test assistant-eval site site-test site-data serve docs format
 
 build:
 	cmake --preset release
@@ -67,9 +67,26 @@ PAUSE = 30
 assistant-eval:
 	.venv/bin/python -m api.evaluate out/assistant --pause $(PAUSE)
 
+# The website's engine: C++ compiled to WebAssembly. Needs Emscripten (emcc) on the PATH.
+site:
+	emcmake cmake -S . -B build/site -G Ninja -DCMAKE_BUILD_TYPE=Release
+	cmake --build build/site --target engine
+	cp build/site/playground/engine.js docs/playground/engine.js
+
+# The published engine must give the same answers as the normal build. Needs only Node.
+site-test: build
+	node tests/playground/same_answers.mjs docs/playground/engine.js build/release/playground/playground_native
+
+# The recorded results on the website, from the raw file.
+site-data: python
+	.venv/bin/python -m research.site_data data/12302019.NASDAQ_ITCH50 docs/playground/real_day.js
+
+serve:
+	python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
+
 docs:
 	node scripts/make_pdfs.mjs
 
 format:
-	find engine tests bench tools python \( -name '*.hpp' -o -name '*.cpp' \) -exec clang-format -i {} +
+	find engine tests bench tools python playground \( -name '*.hpp' -o -name '*.cpp' \) -exec clang-format -i {} +
 	.venv/bin/ruff format python tests/python

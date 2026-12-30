@@ -4421,6 +4421,182 @@ Halves go to the even neighbour, so that rounding many numbers doesn't push the 
 
 ---
 
+# Extra: A demo that runs in the browser
+
+New code: `playground/`, `docs/playground/`, `python/research/site_data.py`. The engine itself didn't change.
+
+## Contents
+
+- [0. Words you need first](#demo-0)
+- [1. The idea](#demo-1)
+- [2. C++ in a browser](#demo-2)
+- [3. Making up a market](#demo-3)
+- [4. The mistake that only showed on screen](#demo-4)
+- [5. Breaking the feed](#demo-5)
+- [6. What it doesn't do](#demo-6)
+- [7. Code walkthrough](#demo-7)
+- [8. Study questions](#demo-8)
+
+<a id="demo-0"></a>
+## 0. Words you need first
+
+| Word | Meaning |
+|---|---|
+| **WebAssembly** | A kind of machine code that every browser can run. Java's bytecode is the closest thing you know: one format, compiled on the spot for the real processor |
+| **Emscripten** | The compiler that turns C++ into WebAssembly |
+| **GitHub Pages** | GitHub serves the files in `docs/` as a website. Only files: no program runs on a server |
+| **seed** | The number a random generator starts from. Same seed, same "random" numbers |
+
+<a id="demo-1"></a>
+## 1. The idea
+
+The project's finding is about standing in a queue. That's easier to believe if you stand in one. On the page you place an order, and see two verdicts side by side: what a simple backtest claims, and what the queue allows.
+
+A real moment from the page: the simple rule said "Filled after 63.1 s" while 2,400 of the 3,500 shares were still ahead.
+
+<a id="demo-2"></a>
+## 2. C++ in a browser
+
+```mermaid
+flowchart LR
+    M["market.cpp<br/>makes ITCH bytes"] --> P["the engine:<br/>parser, book,<br/>checks, backtester"]
+    P --> D["demo.cpp<br/>answers as JSON"]
+    D --> W["web.cpp<br/>WebAssembly"]
+    D --> N["native.cpp<br/>normal program"]
+    W --> J["app.js draws it"]
+    W --> T["test: the same text?"]
+    N --> T
+```
+
+JavaScript can't see C++ classes, only plain C functions that take numbers and text. So `web.cpp` has a few of those, and each returns JSON, like a small REST API without a network.
+
+**How do we know that the browser gives the right answers?** `demo.cpp` is compiled twice, and a test compares both programs' text for 124 questions. That works because the engine is deterministic: integer money, no clock of its own, no threads. CI does it on Linux, against the file compiled on the Mac.
+
+One trap: `std::uniform_int_distribution` isn't the same in every standard library. The generator `std::mt19937_64` is, because the C++ standard fixes its numbers. So the market uses the generator directly.
+
+<a id="demo-3"></a>
+## 3. Making up a market
+
+We may not publish NASDAQ's data. A made-up market needs only four rules:
+
+1. Orders arrive at random, mostly near the best price.
+2. The more orders wait, the more leave. That keeps their number near 60.
+3. Most orders that leave have only just come.
+4. Behind it all is a **value** that wanders by a cent now and then. Some traders know it. When the price is wrong, they take the orders on the wrong side, and others cancel theirs.
+
+Rule 4 creates **adverse selection**: if you're filled because someone knew more, the price then moves against you. Without it, every fill is a gift. My first version had only luck, and every strategy got rich.
+
+<a id="demo-4"></a>
+## 4. The mistake that only showed on screen
+
+The second version matched Intel's day in fill rate, shares ahead and mark-outs. The numbers looked finished. Then I placed an order on the page: 1,800 shares ahead, and 4 seconds later none.
+
+I measured how fast a queue shrinks, in both markets:
+
+| Shares still ahead after | 5 s | 10 s | 30 s |
+|---|---|---|---|
+| Intel, real | 77% | 62% | 39% |
+| Made up, second version | 8% | 0% | 0% |
+| Made up, now | 68% | 58% | 38% |
+
+The orders in front cancelled far too soon. Rule 3 fixed it. **The lesson:** a model can match every number you compare and still be wrong in one you didn't.
+
+It's still not a real market. The market maker of M6 earns *more* with honest fills here, the opposite of the real day. I could have turned the knobs until that looked right, too. Then the page would show what I want, and not what the rules lead to. The page says it instead.
+
+<a id="demo-5"></a>
+## 5. Breaking the feed
+
+Damage one message among 24,000, and let M2's checks look at the feed:
+
+- **Sent twice:** noticed 199 of 200 times, because an order id can't be added twice.
+- **Lost:** 147 of 200. A lost "add" shows when that order trades or leaves. A lost "delete" leaves a ghost order, which shows only if the price moves through it.
+- **100 shares too many:** 12 of 200. The book is possible, only wrong.
+
+**No check can find an error that leaves a possible book.** Real systems number the messages, and NASDAQ sends every feed twice.
+
+<a id="demo-6"></a>
+## 6. What it doesn't do
+
+- **Its profits mean nothing.** Look at the real day for those.
+- **Your order doesn't influence anyone**, as in the whole project.
+- **Its speed isn't the engine's speed.** 34 million messages a second is one tiny book, which fits in the processor's cache.
+
+<a id="demo-7"></a>
+## 7. Code walkthrough
+
+### Step 1: one step of the market (`market.cpp:62`)
+
+```cpp
+const std::int64_t gap = 2 * value_ - twice_mid;
+```
+
+By hand: best bid $50.01, best ask $50.02, value $50.03. `twice_mid` is 1,000,300 and `2 * value_` is 1,000,600. The gap is 300, more than one cent (100), so sellers at $50.02 are too cheap. Their side is the **wrong side**, and 60% of the next steps go against it. Twice the mid, because half a cent isn't a whole number of units.
+
+### Step 2: who cancels (`market.cpp:91`)
+
+```cpp
+const std::uint64_t among = chance(kFickle) ? std::min(live, kNewest) : live;
+cancel(live_[live - 1 - below(among)]);
+```
+
+`live_` is sorted by age. In 95% of cases one of the 6 newest orders leaves, otherwise any. That's rule 3.
+
+### Step 3: your order (`demo.cpp:384`)
+
+Your clicks become lines of text: `34265000000000 B 500100 100 0` is "at 9:31:05, buy 100 at $50.01, never cancel". `Visitor` (`demo.cpp:106`) is a normal `Strategy`, like the market maker. It sets a timer for each line and sends the order then. `Demo::orders` runs it twice, once for each fill model, over the whole hour.
+
+### Step 4: hiding the future (`app.js:160`)
+
+The engine's answer covers the whole hour, so the page knows the end when you click. `known` is the only function that reads it, and drops everything after the clock on the screen:
+
+```js
+const fills = fate.fills.filter(fill => fill[0] <= this.now);
+```
+
+Click "Cancel", and the hour is computed again with the cancel in it. Everything before stays the same, because in the engine the future can't change the past (M4).
+
+### Step 5: spotting the damage (`demo.cpp:242`)
+
+`Watch` is M2's `BookBuilder` with one addition: after each message it asks whether there is a problem yet, and remembers the first message where there was.
+
+### What would go wrong if...
+
+| Change | What happens |
+|---|---|
+| The page read `fate.status` directly | Your order would show "filled" at the moment you click |
+| `demo.cpp` printed `double`s without rounding | Two compilers could differ in the last digit, and the comparison would fail |
+| `Watch` used the fast books | A flipped bit can make an order id huge, and M3's array is as long as the highest id: no memory left |
+| `engine.js` weren't rebuilt after a change | CI fails, if one of the 124 answers changes |
+
+<a id="demo-8"></a>
+## 8. Study questions (with answers)
+
+**Q1. Why compile the C++ instead of writing the demo in JavaScript?**
+<details><summary>Answer</summary>
+
+Then the demo would show a second engine, not this one, and each could have its own mistakes. Now a test shows that both builds answer alike.
+</details>
+
+**Q2. Both builds agree. Does that prove the answers are right?**
+<details><summary>Answer</summary>
+
+No. A mistake in the shared source would be in both. When I planted 12 bugs, my own tests at first missed six that only the comparison with the older build caught. So I added tests of what is *right*: the simple rule never fills later than the queue, a cancelled order ends after its cancel, a lost message makes the feed one shorter.
+</details>
+
+**Q3. Why does a wandering value create adverse selection?**
+<details><summary>Answer</summary>
+
+Those who know it trade only when the price is wrong. If they sell to you, the value is below your price, and the price will follow.
+</details>
+
+**Q4. Why not tune the made-up market until the market maker loses money, as on the real day?**
+<details><summary>Answer</summary>
+
+Because then the result would be put in by hand and prove nothing. The settings were chosen by queues and fills, and the profit is reported as it came out.
+</details>
+
+---
+
 # Glossary
 
 | Term | Meaning |
