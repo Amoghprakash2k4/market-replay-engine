@@ -236,3 +236,16 @@ All four providers are included, and one property picks one. That costs a larger
 ### The backup starts the question again
 If Gemini fails, Groq gets the question from the beginning, with new tools and no earlier results.
 **Rejected.** Continuing halfway: the answer would rest on two models, and the formats of their tool calls differ.
+
+## M9
+
+### The documents are the expected values
+`make reproduce` writes each table line again from new results and looks for it in the document.
+**Rejected.** A list of expected values in the script: a second copy, which can be right while the document is wrong.
+**Evidence.** The first run found four wrong or outdated numbers.
+
+### Results must be identical, speeds are only shown
+**Rejected.** Limits for speeds. They fail on slower machines, or are too loose to mean anything.
+
+### Python libraries: "at least" in `pyproject.toml`, exact in `requirements.lock`
+**Why.** Users can install beside other packages. Whoever wants the recorded models can install the recorded versions.

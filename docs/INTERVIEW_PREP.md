@@ -3,8 +3,8 @@
 Likely questions about this project, with answers written the way you'd say them. Say the **bold sentence** first; add the
 rest if they dig.
 
-**Status: Milestones 0 to 8.** Only claim what's built. The parser, order book, validation, the fast book, the backtester, the Python layer,
-the market maker experiment, the ML signal and the assistant exist. The final polish (M9) isn't done.
+**Status: all milestones, 0 to 9.** Only claim what's built: the parser, order book, validation, the fast book, the backtester, the Python layer,
+the market maker experiment, the ML signal, the assistant, and one command that reproduces the results.
 
 ---
 
@@ -12,7 +12,7 @@ the market maker experiment, the ML signal and the assistant exist. The final po
 
 ## "Tell me about this project." (60 seconds)
 
-> I'm building a market replay and backtesting engine in C++20. It reads a full day of NASDAQ's order feed, 268 million
+> I built a market replay and backtesting engine in C++20. It reads a full day of NASDAQ's order feed, 268 million
 > messages, and rebuilds the order book of all 8,906 stocks.
 >
 > The part I'm proudest of is knowing it's right. The exchange can only execute an order that exists, so I checked every
@@ -169,6 +169,10 @@ flat array instead of a hash map. That reached about 9.
 
 ## "How do you know the fast book is right?"
 **It has to agree with two others.** Random operations against a simple reference, with prices chosen to hit the window's edges, and a full day whose output is identical to the old book's.
+
+## "Can I reproduce your numbers?"
+**Yes: `make reproduce` starts from NASDAQ's raw file and looks up every result in my documents.** Backtests must match to the cent. Speeds are only printed beside the recorded ones, because they depend on the machine. The first run found four small mistakes in my own documents, such as 95% where it was 94.499%.
+It proves that the numbers come from this code, not that the code is right. For that I have the 5.8 million executions.
 
 ## "Why is p99.9 only 1.8 times better?"
 **Probably because those messages touch memory that isn't in cache, and no data structure makes RAM closer.** I can't prove it: counting cache misses needs `perf` on Linux, which I haven't run.
@@ -621,6 +625,33 @@ order arrives that would have matched it.
 
 7. Write the two-thread queue from memory. Then say what breaks if both threads push.
 8. Mock round, 30 minutes: the pitch, one bug story, one threading question, "design an order book", two probability questions. Aloud, without notes.
+
+# Mock interview: 15 questions
+
+Answer aloud, one or two minutes each, without notes. Then check yourself: did you give **one real number** and **one honest limit**? The answers are in this file.
+
+**C++ and speed**
+1. Why did you replace `std::map` and `std::list`, and what did you use instead?
+2. What does a memory pool give you, beyond "`new` is slow"?
+3. Explain why the memory layout mattered. How do you know, without a cache-miss counter?
+4. Your p50 is 42 ns. What does that number really tell me?
+5. Is it multithreaded? Why not?
+
+**Markets**
+6. Walk me through what happens when someone sells 500 shares at the best bid.
+7. Why does a replace lose its place in the queue?
+8. What's adverse selection? Show me where it appears in your results.
+9. How do you know your book is right?
+
+**Backtesting and research**
+10. When exactly does your simulator fill a waiting order?
+11. How do you make sure that a strategy can't see the future?
+12. The naive model loses *more* on AAPL. Doesn't that contradict your main finding?
+13. Your Sharpe for one day is 40. Impressed?
+14. How would you notice leakage in a model?
+15. Your model calls 74% of MSFT's moves correctly. Why doesn't it make money?
+
+---
 
 # One-liners
 

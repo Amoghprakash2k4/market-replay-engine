@@ -14,6 +14,7 @@ struct BuildStats {
     std::uint64_t executions = 0;  // E and C messages.
     // The order didn't exist, was too small, or traded too far from its price.
     std::uint64_t failed_executions = 0;
+    std::uint64_t past_price = 0;  // C messages worse than displayed. One tick is allowed.
     // Any other message the book refused.
     std::uint64_t failed_updates = 0;
     // Messages that left a book crossed when it should not have been.

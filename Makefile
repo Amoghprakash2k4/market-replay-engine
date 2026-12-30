@@ -1,4 +1,4 @@
-.PHONY: build test bench asan data stats replay python python-test signal api assistant assistant-test assistant-eval docs format
+.PHONY: build test bench asan data stats replay python python-test signal reproduce reproduce-exact api assistant assistant-test assistant-eval docs format
 
 build:
 	cmake --preset release
@@ -41,6 +41,15 @@ python-test: python
 # The Milestone 7 study.
 signal: python
 	$(OPENMP) .venv/bin/python -m research.ml.study data/12302019.NASDAQ_ITCH50 out/signal
+
+# Checks every number in the documents against the raw file. The second skips the speeds.
+reproduce: build python
+	cmake --preset bench
+	cmake --build --preset bench
+	$(OPENMP) .venv/bin/python -m research.reproduce data/12302019.NASDAQ_ITCH50 out/reproduce
+
+reproduce-exact: build python
+	$(OPENMP) .venv/bin/python -m research.reproduce data/12302019.NASDAQ_ITCH50 out/reproduce --exact-only
 
 # The Milestone 8 assistant: `make api` in one terminal, `make assistant` in another. The second
 # needs the keys in .env. See assistant/README.md.

@@ -26,6 +26,7 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | D18 | Time of day as a model input | Exported, not used | Afternoon times never occur in the morning's training data |
 | D19 | Spring Boot 3 | Spring Boot 4.2 | Spring AI 2.1 needs it |
 | D20 | An optional MCP server | Not built | The HTTP API already does the job |
+| D21 | One script reproduces every number | Every result and the main speeds, not M3's intermediate versions | They were never committed one by one |
 
 ## Known limits
 
@@ -52,13 +53,14 @@ Where the project departs from its [plan](PROJECT_BRIEF.md), and what it doesn't
 | L19 | A prediction takes no time to compute | Slightly too kind to the signal, most of all to LightGBM |
 | L20 | Predictions come every 100 ms, so they are 50 ms old on average | Most of the harm after a fill happens within 10 ms |
 | L21 | After a cancel, the market maker sends its new quote at the next book update or whole second | A little slower than a real one, in all runs alike. Changing it would change the numbers of M6 |
-
 | L22 | The number check can't judge meaning: a real number with a wrong explanation passes, and so does "earned" for "lost" | Read the answer beside its table of figures |
 | L23 | The check needs a figure for every result number, so a correct number that the model forgot to list is flagged | Some false alarms |
 | L24 | The assistant remembers nothing between questions | Each question must be complete |
 | L25 | The Java tests use a fake Python API. The two were run together by hand, with a scripted model | A change on one side only could go unnoticed |
 | L26 | Gemini's failures of any kind lead to the backup, not only a used-up quota | A wrong Gemini key goes unnoticed, except in the log and in the model's name on the page |
 | L27 | The evaluation has 20 questions, ran once, and used two models because of free quotas | A rough measure, not a comparison of models |
+| L28 | `make reproduce` checks the documents' tables, and only some numbers inside sentences | A wrong number in a sentence could remain |
+| L29 | Reproduced on the machine that made the results only | On another processor, LightGBM's last digits may differ |
 
 ## Shortcuts in the code
 

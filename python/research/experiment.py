@@ -163,6 +163,33 @@ def plot_mark_outs(runs: pd.DataFrame, latency_us: int):
     return figure
 
 
+def plot_day(days):
+    """Profit through the day of the model without delay: the picture in the README."""
+    figure, panels = plt.subplots(1, len(days), figsize=(11, 4), layout="constrained")
+    figure.suptitle("Same strategy, same day. Only the rule for fills differs.",
+                    x=0.01, ha="left", color=TEXT, fontsize=14, fontweight="bold")  # fmt: skip
+    for axes, day in zip(panels, days, strict=True):
+        style(axes, f"{day.symbol}, profit after fees, dollars")
+        for model, color in _colors():
+            config = Config(fill_model=MODELS[model])
+            pnl = lobsim.run(day, STRATEGIES["model"](), config).pnl
+            hours = pnl["time_ns"] / (3600 * SECOND)
+            profit = pnl["profit"] / lobsim.PRICE_SCALE
+            axes.plot(hours, profit, color=color, linewidth=2)
+            end = profit.iloc[-1]
+            axes.annotate(f"{'-' if end < 0 else '+'}${abs(end):,.0f}", (hours.iloc[-1], end),
+                          xytext=(6, 0), textcoords="offset points", va="center",
+                          color=TEXT, fontweight="bold")  # fmt: skip
+        axes.margins(y=0.15)
+        axes.set_xlim(9.5, 16.7)
+        axes.set_xticks(range(10, 17), [f"{hour}:00" for hour in range(10, 17)])
+    keys = [plt.Line2D([], [], color=color, linewidth=3) for _, color in _colors()]
+    names = ["Filled when the price touches", "Filled when the queue allows"]
+    figure.legend(keys, names, loc="outside lower center", ncols=2, frameon=False,
+                  labelcolor=TEXT, fontsize=11)  # fmt: skip
+    return figure
+
+
 def _panels(title, **options):
     figure, grid = plt.subplots(
         len(STRATEGIES), len(SYMBOLS), figsize=(16, 7), layout="constrained", **options
@@ -206,6 +233,7 @@ def main() -> None:
     for name, figure in (
         ("profit", plot_profit(runs)),
         ("mark_outs", plot_mark_outs(runs, latency_us=50)),
+        ("day", plot_day([day for day in days if day.symbol in ("MSFT", "INTC")])),
     ):
         figure.savefig(args.output / f"{name}.png", dpi=110)
         plt.close(figure)

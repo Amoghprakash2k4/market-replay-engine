@@ -78,7 +78,9 @@ TEST(BookBuilder, AllowsExecutionsOneTickPastTheDisplayedPriceButNoMore) {
     builder.on_execute_with_price(execute_at(1, 1, kBid + Price{100}));
     builder.on_execute_with_price(execute_at(2, 1, kAsk - Price{100}));
     builder.on_execute_with_price(execute_at(1, 1, kBid - Price{5'000}));  // Better is fine.
+    builder.on_execute_with_price(execute_at(2, 1, kAsk));                 // Exactly there too.
     EXPECT_EQ(builder.stats().failed_executions, 0U);
+    EXPECT_EQ(builder.stats().past_price, 2U);
     builder.on_execute_with_price(execute_at(1, 1, kBid + Price{101}));
     builder.on_execute_with_price(execute_at(2, 1, kAsk - Price{101}));
     EXPECT_EQ(builder.stats().failed_executions, 2U);

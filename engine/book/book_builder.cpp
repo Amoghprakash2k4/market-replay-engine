@@ -70,6 +70,7 @@ void BasicBookBuilder<Books>::on_execute_with_price(const itch::ExecuteOrderWith
         // accept, so as not to lock another exchange's quote.
         const Price worse =
             order->side == Side::Buy ? m.price - order->price : order->price - m.price;
+        stats_.past_price += worse > Price{0} ? 1U : 0U;
         if (worse > tick_size(order->price)) {
             ++stats_.failed_executions;
             note(place(m.header) + " execute " + std::to_string(m.id) + " at " +

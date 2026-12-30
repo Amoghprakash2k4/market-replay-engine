@@ -13,7 +13,7 @@ What each milestone had to prove, what happened, and what's next. Every number i
 | M6 | Market maker: naive vs realistic fills | ✅ 2026-12-28 | `acfd25e` |
 | M7 | ML signal from order book features | ✅ 2026-12-29 | `96d5055` |
 | M8 | Spring AI research assistant | ✅ 2026-12-29 | `2f6e580` |
-| **M9** | **README, reproducibility, interview prep** | **next** | |
+| M9 | README, reproducibility, interview prep | ✅ 2026-12-30, except the mock interview | pending |
 
 The rule: a milestone starts only when every "done when" check of the previous one passes. The full tasks for each are in
 [PROJECT_BRIEF](docs/PROJECT_BRIEF.md).
@@ -138,5 +138,18 @@ on Ubuntu, and the Python tests also under ASan on the Mac.
 
 **Not built:** the optional MCP server.
 
-## M9: Polish
+## M9: Polish ✅
+
 **Done when:** a recruiter gets the point in 60 seconds, and one script reproduces every number.
+
+**Result:** the README starts with the finding, one table and one picture. `make reproduce` makes every result again from the raw file: all 8 result files identical, 96 of 96 lines found in the documents. Also in a fresh copy with a new Python environment.
+
+**Found on the way:** the first run found four wrong or outdated numbers in the documents, all in the last digit or so. 9 extra book checks turned out to be 9 stocks that are announced and never used.
+
+**Not reproduced:** the speeds of M3's intermediate versions, which were never committed one by one, and the assistant's answers.
+
+**Clean:** no unused functions found, and clang-tidy has no warnings.
+
+**Planted bugs:** 19: 15 in the script, 3 in the new counter, 1 wrong number in the README. One got through and needed a new test case: the counter also counted trades at exactly the displayed price. 169 C++, 115 Python and 51 Java tests.
+
+**Still open:** the mock interview, with the owner. 15 questions are in [INTERVIEW_PREP](docs/INTERVIEW_PREP.md).

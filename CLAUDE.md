@@ -8,18 +8,19 @@ lobsim: a C++20 engine that replays a day of NASDAQ ITCH 5.0, rebuilds every ord
 with queue-aware fills and latency. A portfolio project for quant developer roles, and a **learning project**: the owner
 must be able to defend every line in an interview.
 
-## Status (2026-12-29)
-- **M0 to M8 done.** 169 C++ tests pass in release and under ASan + UBSan, 107 Python tests and 51 Java tests. Numbers are in [RESULTS.md](RESULTS.md).
+## Status (2026-12-30)
+- **M0 to M9 done.** 169 C++ tests pass in release and under ASan + UBSan, 115 Python tests and 51 Java tests. Numbers are in [RESULTS.md](RESULTS.md).
 - M3 is commit `07bf6a2`. M1 to M3 are pushed.
 - M4 is commit `b21f8ae`, M5 is `d285154`, M6 is `acfd25e`, M7 is `96d5055`. All are pushed. For a new milestone, write "pending" where its hash belongs until it is committed.
 - M8 is commit `2f6e580`, pushed.
-- **Next: M9, polish.** Not started.
+- M9 is commit pending. `make reproduce` matched every result on 2026-12-30.
+- **Every milestone is done. Left: the mock interview** (15 questions in INTERVIEW_PREP). Ask one at a time, and after each answer say what a strong answer would add. Start with the owner's 60-second pitch.
 - M1 to M3 pass in Linux CI since `355c200`.
 
-## Before starting M9
-1. Have the owner read [docs/prerequisites/M9.pdf](docs/prerequisites/M9.pdf), and bring a 60-second version of the project in their own words.
-2. Open from M8, not measured: the prompt could demand that answers name the fill model and delay, and say that fees below zero are earned. Then run
+## Open, optional
+1. The assistant, not measured: the prompt could demand that answers name the fill model and delay, and say that fees below zero are earned. Then run
    all 20 questions again, and publish both scores. Gemini's free tier allows about 7 questions a day.
+2. More days of data; a threaded pipeline (parser and books on different threads), measured.
 3. The API keys are in `.env` (ignored by git). Never print or read that file.
 
 ## How the owner wants to work
@@ -67,7 +68,7 @@ engine/backtest/ run_backtest = Simulation (clock, delays) -> Exchange (fill rul
 engine/signal/   features: rows every 100 ms from events strictly before; no labels here
 assistant/       Spring Boot: Assistant -> BacktestTools (limits, Evidence) -> BacktestApi; NumberCheck; static/index.html
 python/api/      FastAPI over research/: app, runs (one folder per run in out/runs), experiments (tables of M6, M7), evaluate (20 questions)
-python/          bindings.cpp (trampoline) -> lobsim/ (run, tables) -> research/ (metrics, report, backtest, speed, experiment, FINDINGS.md, results/) and research/ml/ (dataset, models, evaluate, study); strategies/ has twins of C++ ones
+python/          bindings.cpp (trampoline) -> lobsim/ (run, tables) -> research/ (metrics, report, backtest, speed, experiment, reproduce, FINDINGS.md, results/) and research/ml/ (dataset, models, evaluate, study); strategies/ has twins of C++ ones
 tools/           itch_stats, replay, book_bench, backtest
 tests/           mirrors engine/; allocation_test.cpp is its own program (it replaces operator new); python/ is pytest, itch_file.py writes made-up ITCH files; tests/book/reference_book.hpp is the slow referee
 bench/           price and full-day parse benchmarks
@@ -83,6 +84,7 @@ make replay    rebuild and check every book, about 1 minute; exits non-zero on a
 make python-test   install the Python module into .venv and test it; needed again after every C++ change
 make signal    train the models and trade on them, about 1 minute
 make api / make assistant   the two halves of the assistant, one terminal each; make assistant-test needs no model
+make reproduce checks every number in the documents, about 20 minutes, nothing else running; make reproduce-exact leaves out the speeds, 3 minutes
 make docs      rebuild the PDFs (Node 22+, Chrome, internet)
 ```
 
@@ -115,4 +117,6 @@ make docs      rebuild the PDFs (Node 22+, Chrome, internet)
   venv's) with `DYLD_INSERT_LIBRARIES` set to `libclang_rt.asan_osx_dynamic.dylib`, `PYTHONMALLOC=malloc`, and the venv's site-packages in `PYTHONPATH`.
 - clang-format and clang-tidy aren't installed; use a Python venv in a temporary folder. clang-tidy needs
   `-p build/release --extra-arg=-isysroot --extra-arg=$(xcrun --show-sdk-path)`.
+- `reproduce.py` looks up table lines in README, RESULTS and FINDINGS. After editing a table there, run its tests.
+- clang-tidy on `bench/` needs `-p build/bench`. If a header is missing, its other warnings are false.
 - The project path contains spaces and a curly apostrophe. Quote it.

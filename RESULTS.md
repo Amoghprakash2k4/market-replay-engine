@@ -13,6 +13,7 @@ on battery power. Data: `12302019.NASDAQ_ITCH50`, 268,744,780 messages, 8.25 GB.
 | 2026-12-27 | `07bf6a2` | Simple book, no checks, full day, 1 run    | 1.54 M messages/s (174.6 s)   |
 | 2026-12-27 | `07bf6a2` | **Fast book, no checks, full day, median of 3** | **9.8 M messages/s (27.4 s)** |
 | 2026-12-27 | `07bf6a2` | Rebuild and check with the fast book, 1 run | 5.1 M messages/s (52.6 s)    |
+| 2026-12-30 | pending   | `make reproduce`: everything again         | [Same results](#everything-again-milestone-9) |
 
 "Parse only" copies the day into memory in 256 MB chunks and times just the parser,
 which decodes every message; the handler only sums the numeric fields. "From disk"
@@ -26,10 +27,10 @@ the SSD at about 0.5 GB/s. Reproduce both with `make bench`.
 | Executions with no matching order, too few shares, or a bad price | 0 of 5,822,741 |
 | Cancels, deletes, replaces and adds the book refused              | 0              |
 | Books crossed during normal trading                               | 0              |
-| Corrupt books, in 32,297 full checks                              | 0              |
+| Corrupt books, in 32,306 full checks                              | 0              |
 | Orders left in any book at the end of the day                     | 0              |
 
-Two things to know when reading these:
+Three things to know when reading these:
 
 - Books were crossed after 8,649 messages while a stock was halted, or in the
   auction that restarted it (the slowest cleared in 1.2 ms). That is normal: orders
@@ -37,6 +38,8 @@ Two things to know when reading these:
 - 10,565 executions (0.18% of `E` messages) hit an order at the best price that was
   not first in its queue, mostly just after the open. ITCH doesn't say why. Queue
   position in the backtester is therefore a very good model, not a perfect one.
+- The commit above made 32,297 full checks. Since Milestone 3, the 9 stocks that are announced
+  but never used have an empty book, which is checked too.
 
 "Bad price" means more than one tick worse than displayed. One tick is allowed because
 95,739 of the 99,917 `C` messages trade within a cent past the displayed price, which
@@ -105,6 +108,27 @@ Google Benchmark, median of 5: `make bench`.
 - Runs differ by 10 to 20%, so smaller differences are called noise.
 - The first 256 MB, up to just after the open, counts as warm-up for the allocation figure.
 
+## Everything again (Milestone 9)
+
+Measured 2026-12-30. Commit: pending. `make reproduce`: 20 minutes, with the builds, on battery. Results are checked, speeds only shown.
+
+**Results: identical.** All 8 recorded result files, value by value, and 96 of 96 lines of the tables in README, RESULTS and FINDINGS. The first attempt found 88 of 96:
+three values were off by one in the last digit in the documents, one was outdated, and four lines were ties that the script rounded differently. [The details](docs/EXPLANATION.md#m9-3).
+
+| Speed | Recorded | Again |
+| --- | --- | --- |
+| Parse only, median of 3 | 88.6 M messages/s | 87.6 |
+| Parse from disk, median of 3 | 16.1 M messages/s | 17.7 |
+| Fast book, median of 3 | 9.8 M messages/s | 10.4 |
+| Simple book, 1 run | 1.54 M messages/s | 1.66 |
+| Fast book: mean / p50 / p99 / p99.9 | 103 / 42 / 834 / 2,291 ns | 107 / 42 / 875 / 2,250 ns |
+| Simple book: mean / p50 / p99 / p99.9 | 631 / 500 / 2,416 / 4,041 ns | 655 / 500 / 2,500 / 4,250 ns |
+| Allocations after warm-up, fast / simple | 0 / 315,147,829 | the same |
+| Replay with every check, fast / simple book | 52.6 / 209 s | 49.7 / 187.7 s |
+| `follow` in C++ / Python, all updates | 1.386 / 2.707 s | 1.360 / 2.563 s |
+
+Not repeated: the speeds of M3's intermediate versions, which were never committed one by one; the assistant's questions; and two one-off counts (the slowest auction, 1.2 ms, and the 8 messages near `join`'s decisions).
+
 ## Assistant (Milestone 8)
 
 Measured 2026-12-29. Commit: `2f6e580`. `make assistant-eval`: 20 questions with known answers, main model `gemini-helium`, backup `qwen/qwen3.8-27b` on Groq, both on free tiers.
@@ -134,7 +158,7 @@ Log loss on the test, lower is better. The error is one standard error, from 1-m
 | Stock | Baseline | Logistic | LightGBM | Logistic better than baseline by | LightGBM better than logistic by |
 | --- | --- | --- | --- | --- | --- |
 | AAPL | 0.9953 | 0.9183 | 0.9154 | 0.0770 ± 0.0036 | 0.0029 ± 0.0014 |
-| MSFT | 0.5882 | 0.4770 | 0.4710 | 0.1112 ± 0.0038 | 0.0060 ± 0.0010 |
+| MSFT | 0.5882 | 0.4770 | 0.4710 | 0.1112 ± 0.0039 | 0.0060 ± 0.0010 |
 | INTC | 0.1526 | 0.1214 | 0.1275 | 0.0312 ± 0.0011 | -0.0060 ± 0.0009 |
 | BAC | 0.0786 | 0.0605 | 0.0651 | 0.0182 ± 0.0011 | -0.0047 ± 0.0009 |
 | SIRI | 0.0036 | 0.0043 | 0.0063 | -0.0007 ± 0.0003 | -0.0020 ± 0.0020 |

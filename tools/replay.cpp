@@ -100,6 +100,7 @@ int run(const std::string& path, const std::string& symbol) {
     print_count("Executions checked", stats.executions);
     print_count("Full book checks", stats.full_checks);
     print_count("Executions out of turn", stats.out_of_turn);
+    print_count("Executions past the price", stats.past_price);
     print_count("Crossed while halted", stats.crossed_in_halt);
     print_count("Failed executions", stats.failed_executions);
     print_count("Failed updates", stats.failed_updates);

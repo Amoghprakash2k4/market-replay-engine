@@ -50,6 +50,7 @@ flowchart TB
 | M6 Market maker | How much does a naive backtest overstate? | Done |
 | M7 ML signal | Can the next price move be predicted, and does it pay? | Done |
 | M8 Assistant | Can a language model explain the results without inventing numbers? | Done |
+| M9 Polish | Can a stranger get the same numbers? | Done |
 
 **The layering rule.** Each layer knows only the one below it. The parser has never heard of an order book; the order
 book has never heard of ITCH. `BookBuilder` is the only piece that knows both. That is why the book can be tested with
@@ -813,7 +814,7 @@ rebuilt book is missing an order, has the wrong size, or has it at the wrong pri
 | The executed order exists, has enough shares, at an allowed price | Every `E` and `C` | **0 failures of 5,822,741** |
 | Every cancel, delete, replace and add is accepted | Every message | 0 refused |
 | Book not crossed in normal trading | Every message | 0 |
-| Lookup, queues and totals agree | Every 10,000th change per book, plus the end | 0 corrupt in 32,297 checks |
+| Lookup, queues and totals agree | Every 10,000th change per book, plus the end | 0 corrupt in 32,306 checks |
 | No orders left at the end of the day | End | 0 left |
 
 Fully checking a book walks every order in it, so it can't run after each of 260 million changes. The debug build
@@ -1095,7 +1096,7 @@ void BasicBookBuilder<Books>::on_execute(const itch::ExecuteOrder& m) {
 
 **Why is `is_next_to_trade` asked before `execute`?** The arguments of a function are worked out before it's called, so `execute` runs before `finish`. After a full fill the order is gone and the question makes no sense. So it's asked first.
 
-`finish` (`book_builder.cpp:103`) is where all checks live:
+`finish` (`book_builder.cpp:104`) is where all checks live:
 
 ```mermaid
 flowchart TD
@@ -1115,7 +1116,7 @@ flowchart TD
 
 Note that it doesn't stop at a failure. It counts and goes on, since one failure tells you less than the pattern of all of them. That's how the detective story in section 8 was possible at all.
 
-### `check_crossed`: the most careful `if` in M2 (`book_builder.cpp:117`)
+### `check_crossed`: the most careful `if` in M2 (`book_builder.cpp:118`)
 
 ```cpp
 // book_builder.cpp, lines 121 to 131
@@ -1139,7 +1140,7 @@ A crossed book is excused in exactly two cases:
 
 Why `was_crossed`? Because a book that was fine and *becomes* crossed 50 ms after a restart is a real violation. Without that word, any bug in the first 100 ms after a halt would be excused. A planted bug removed it, and 2 tests failed.
 
-New stocks start with `trading = true` (`book_builder.hpp:78`). If we don't know, we assume the case with the stricter check.
+New stocks start with `trading = true` (`book_builder.hpp:79`). If we don't know, we assume the case with the stricter check.
 
 ### `find_corruption`: how the book checks itself (`order_book.cpp:178`)
 
@@ -4193,6 +4194,229 @@ No. Rounding may change a number by at most a tenth of itself. Otherwise 0 would
 <details><summary>Answer</summary>
 
 Its existence means that the run is complete. If the program stops earlier, the file is missing and the run counts as interrupted. The rename is atomic, so nobody can read half a file.
+</details>
+
+---
+
+# M9: Numbers that anyone can check
+
+New code: `python/research/reproduce.py`, `make reproduce`. No new features.
+
+## Contents
+
+- [0. Words you need first](#m9-0)
+- [1. The result](#m9-1)
+- [2. Asking the documents, not a list](#m9-2)
+- [3. What it found](#m9-3)
+- [4. Three kinds of numbers](#m9-4)
+- [5. The README, for a reader in a hurry](#m9-5)
+- [6. Cleaning up](#m9-6)
+- [7. What it doesn't do](#m9-7)
+- [8. Code walkthrough](#m9-8)
+- [9. Study questions](#m9-9)
+
+<a id="m9-0"></a>
+## 0. Words you need first
+
+| Word | Meaning |
+|---|---|
+| **reproducible** | Somebody else, with the same code and data, gets the same number |
+| **deterministic** | The same input always gives the same output |
+| **tie** | A number exactly halfway between two roundings, such as 12,336.5 |
+| **lock file** | The exact version of every library that was used |
+| **dead code** | Code that nothing uses |
+
+<a id="m9-1"></a>
+## 1. The result
+
+`make reproduce` starts from NASDAQ's raw file and makes the numbers of the documents again:
+
+| | |
+|---|---|
+| Lines of the documents made again and looked up | 96 of 96 |
+| Files with recorded results compared, value by value | 8, no difference |
+| Mistakes it found in the documents | 4, all small |
+| Time | about 3 minutes for the exact part, 20 minutes with the speeds |
+
+<a id="m9-2"></a>
+## 2. Asking the documents, not a list
+
+The obvious way is a list of expected values in the script:
+
+```python
+expected = {"MSFT naive": 485.40, "MSFT queue": -231.81}
+```
+
+Then there are two copies: the list and the document. Someone corrects one and forgets the other, and the check stays green while the README is wrong.
+
+So the script works the other way round. It calculates the result, **writes the line as it should appear in the document**, and looks for that line:
+
+```mermaid
+flowchart LR
+    F[("ITCH file")] --> R["Run the backtests again"]
+    R --> L["Write the table line:<br/>| MSFT | +$485 | -$232 |"]
+    L --> S{"Is it in<br/>the document?"}
+    D["README, RESULTS,<br/>FINDINGS"] --> S
+    S -- yes --> OK["Found again"]
+    S -- no --> BAD["Print the new line,<br/>exit code 1"]
+```
+
+If you know Java: it's a test whose expected value is read from the documentation itself.
+
+<a id="m9-3"></a>
+## 3. What it found
+
+**All recorded result files were identical, to the last digit.** But on the first run, 8 of 96 lines weren't in the documents. Each was looked into before anything was changed.
+
+| Line | Recorded | New | Cause |
+|---|---|---|---|
+| AAPL, direction with the late feature | 95% | 94% | It's 94.499%. **The document was wrong** |
+| BAC, log loss of logistic regression | 0.061 | 0.060 | It's 0.06046. **The document was wrong** |
+| MSFT, error of the gain | 0.0038 | 0.0039 | It's 0.003854. **The document was wrong** |
+| Full checks of a book | 32,297 | 32,306 | Right in M2, **outdated** since M3 |
+| BAC, median queue (2 lines) | 12,337 | 12,336 | A tie: 12,336.5 |
+| AAPL, gain with LightGBM | 224.79 | 224.78 | A tie: 224.785 |
+| BAC, gain of logistic regression | 0.0182 | 0.0181 | Looked like a tie, because the file keeps 5 digits |
+
+**The full checks** are the interesting one. Nine more checks, and still no violation. Where do nine come from? 9 of the 8,906 stocks are announced in the morning and then never used: no order, no trading status. M2 made a book at the first use, so they had none.
+M3 makes every book at the announcement, so that no memory is allocated later. Those nine empty books are now checked at the end of the day too. The guess was tested by counting such stocks in the raw file: exactly 9.
+
+**The ties** come from Python, which rounds halves to the *even* neighbour: `f"{12336.5:.0f}"` is `12336`, and `f"{12337.5:.0f}"` is `12338`. That's fair on average, but people expect 12,337. The script now rounds halves up, as Java's `RoundingMode.HALF_UP` does.
+
+None of this changes a conclusion. But all four were in documents that had been read many times, and nobody had seen them.
+
+<a id="m9-4"></a>
+## 4. Three kinds of numbers
+
+| Kind | Example | Check |
+|---|---|---|
+| Result | −$231.81 | Must be identical |
+| Speed | 9.8 M messages/s | Printed beside the recorded one. A person judges |
+| Answer of a language model | 17 of 20 | Not repeated: recorded with its date |
+
+**Why no limit for speeds?** "At least 9 M" fails on a slower laptop, though nothing is wrong. "At least 2 M" passes even if the book got four times slower. Neither tells you anything.
+
+The speeds measured in this run are in [RESULTS.md](../RESULTS.md).
+
+<a id="m9-5"></a>
+## 5. The README, for a reader in a hurry
+
+| Before | After |
+|---|---|
+| First screen: what it is, then the status of the milestones | The problem, one table, one picture |
+| A picture with 10 panels | Two panels, one message |
+| Limits in another document | Five of them, on the page |
+| Commands in one long table | Six commands in the order you'd type them |
+
+**The picture shows the same strategy through one day**, once with each rule for fills. The lines drift apart slowly, all day. So it isn't one lucky trade: it's many small fills that the simple rule gives away.
+
+<a id="m9-6"></a>
+## 6. Cleaning up
+
+- **Dead code:** a script counted how often each name in the C++ and Python code is used. No unused function was found. One empty file that kept a folder alive (`engine/backtest/.gitkeep`) was deleted.
+- **clang-tidy:** no warnings, in all C++ files including the Python bindings. The first run seemed to find 5 problems, such as "`remaining` is not initialized" about a line that initialises it. The real cause was one missing header, for the
+  benchmarks: after an error like that, the rest of what clang-tidy says can't be trusted. With the right build folder it was silent. **Read the first error first**, as with a compiler.
+- **Lock file:** `requirements.lock` holds the exact Python libraries behind the results. `pyproject.toml` still says "at least", so newer ones can be tried.
+
+<a id="m9-7"></a>
+## 7. What it doesn't do
+
+- **It checks the tables, not every sentence.** A number in the middle of a text is checked only in a few places.
+- **The speeds of M3's intermediate versions can't be measured again:** they were never committed one by one. That's a mistake I'd avoid next time: one commit per change.
+- **Another computer may give slightly different models.** LightGBM adds decimals in an order that can depend on the processor. Not tested. The backtests use integers for money, so they shouldn't differ.
+
+<a id="m9-8"></a>
+## 8. Code walkthrough
+
+One file: `python/research/reproduce.py`.
+
+### Step 1: a line of a table (`reproduce.py:67`)
+
+```python
+def row(*cells) -> str:
+    return "| " + " | ".join(str(cell) for cell in cells)
+```
+
+By hand: `row("BAC", "12,337", "14.1%", "10.0%")` gives `| BAC | 12,337 | 14.1% | 10.0%`. **No bar at the end**, on purpose: one row in RESULTS.md goes on with a remark, "(about 100 orders)".
+
+### Step 2: looking it up (`reproduce.py:50`)
+
+```python
+documents = {name: plain((root / name).read_text(encoding="utf-8")) for name, _ in lines}
+return [(name, line) for name, line in lines if plain(line) not in documents[name]]
+```
+
+`plain` (`reproduce.py:45`) removes what only matters to the eye: bold type, extra spaces, and the two kinds of minus sign. `| MSFT  | **−$232**` and `| MSFT | -$232` become equal. A wrong digit doesn't.
+
+### Step 3: rounding (`reproduce.py:72`)
+
+```python
+exact_value = Decimal(str(float(value)))
+rounded = exact_value.quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)
+```
+
+`Decimal` is Python's `BigDecimal`. Why through `str`? The double closest to 224.785 is really 224.7849999..., and rounding that gives 224.78. `str` gives the shortest text that means this double, "224.785", and that rounds to 224.79. In Java it's the difference between `new BigDecimal(224.785)` and `BigDecimal.valueOf(224.785)`.
+
+### Step 4: several things at once (`reproduce.py:331`)
+
+```mermaid
+flowchart LR
+    S["start"] --> A["market maker experiment,<br/>then signal study"]
+    S --> B["message counts"]
+    S --> C["replay of all books"]
+    S --> D["simple strategies,<br/>4 stocks"]
+    A --> E["compare"]
+    B --> E
+    C --> E
+    D --> E
+```
+
+Correctness doesn't suffer from a busy computer, so these run together. The two big studies wait for each other, because each keeps five stocks' days in memory. The **speeds** (`reproduce.py:366`) run strictly one at a time: a neighbour would slow them down.
+
+### Step 5: CI, without the data (`tests/python/test_reproduce.py:14`)
+
+CI can't download 8 GB. But the recorded result files are in the repo, so a test makes the lines from *those* and looks them up. If someone edits a number in FINDINGS.md, CI fails.
+
+### What would go wrong if...
+
+| Change | What happens |
+|---|---|
+| `differences` used `a != b` only | Every missing value would count as different: in pandas, as in Java, NaN isn't equal to itself |
+| `plain` also removed the minus signs | A loss written as a profit would pass |
+| `output_of` ignored the exit code | A failed program's old files would be compared, and all would look well |
+| The speeds ran beside the backtests | They'd be too slow, and differently each time |
+
+<a id="m9-9"></a>
+## 9. Study questions (with answers)
+
+**Q1. Why look for lines in the document, instead of keeping expected values in the script?**
+<details><summary>Answer</summary>
+
+A second copy can differ from the first. This way the document itself is tested.
+</details>
+
+**Q2. Why may a result not differ by even one cent, when a speed may differ by 20%?**
+<details><summary>Answer</summary>
+
+A backtest is deterministic: the same events, integer money, a clock that comes from the data. Any difference means that something changed. A speed depends on heat, battery and other programs.
+</details>
+
+**Q3. Nine more full checks and no violation. Why look into it at all?**
+<details><summary>Answer</summary>
+
+Because it wasn't expected. A number that changes without a known reason may be the visible end of a bug. Here the reason was harmless, and could be shown by counting.
+</details>
+
+**Q4. What does this check NOT prove?**
+<details><summary>Answer</summary>
+
+That the numbers are right. It proves that they come from this code and this file. Correctness rests on other things: 5.8 million executions that match, the reference book, and tests with planted bugs.
+</details>
+
+**Q5. `f"{0.5:.0f}"` in Python gives 0. Why?**
+<details><summary>Answer</summary>
+
+Halves go to the even neighbour, so that rounding many numbers doesn't push the sum up. Java's `HALF_EVEN` does the same.
 </details>
 
 ---

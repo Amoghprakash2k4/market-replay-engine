@@ -113,7 +113,7 @@ Hours, k and model settings were fixed before any result was seen. The first run
 | AAPL | 38.7% | 0.995 | 0.918 | **0.915** | 60% / 60% |
 | MSFT | 14.7% | 0.588 | 0.477 | **0.471** | 74% / 74% |
 | INTC | 2.5% | 0.153 | **0.121** | 0.127 | 87% / 87% |
-| BAC | 1.2% | 0.079 | **0.061** | 0.065 | 94% / 95% |
+| BAC | 1.2% | 0.079 | **0.060** | 0.065 | 94% / 95% |
 | SIRI | 0.03% | **0.0036** | 0.0043 | 0.0063 | too few to say |
 
 The last column is logistic / LightGBM. On the first four stocks both models beat the baseline by more than 8 standard errors, and in each of the five test hours from 11:00, when they learn from all earlier hours.
@@ -162,7 +162,7 @@ Three mistakes, made on purpose. Lower log loss is better:
 | MSFT log loss | 0.471 | 0.454 | **0.125** |
 | MSFT right direction | 74% | 76% | **98%** |
 | AAPL log loss | 0.915 | 0.895 | **0.371** |
-| AAPL right direction | 60% | 62% | **95%** |
+| AAPL right direction | 60% | 62% | **94%** |
 
 - **The late feature** is easy to spot: nobody gets 98%.
 - **The random split** is the dangerous one. It looks like a slightly better model. Part of the difference may be fair, because it also learns from other parts of the afternoon.
